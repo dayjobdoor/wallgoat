@@ -1317,8 +1317,6 @@ impl Engine {
             "problem: {}",
             self.problem().as_deref().unwrap_or("none")
         ));
-        let dump = wallpaper.dump_desktop().unwrap_or_else(|e| e.to_string());
-        lines.push(without_other_apps(&dump));
 
         let text = lines.join("\n") + "\n";
         let path = give_file(&self.app, "wallgoat-report", "txt", &text)?;
@@ -1441,97 +1439,6 @@ impl Engine {
     }
 }
 
-/// The desktop of Windows, and what our own window is made of.
-const WINDOWS_CLASSES: [&str; 6] = [
-    "Progman",
-    "WorkerW",
-    "SHELLDLL_DefView",
-    "SysListView32",
-    "Tauri Window",
-    "WRY_WEBVIEW",
-];
-
-/// What draws the desktop or places windows on X11. Anything else there can be another wallpaper.
-const X11_DESKTOPS: [&str; 12] = [
-    "caja",
-    "compton",
-    "gnome-shell",
-    "kwin",
-    "mutter",
-    "nautilus",
-    "nemo",
-    "pcmanfm",
-    "picom",
-    "plasmashell",
-    "xfdesktop",
-    "xfwm4",
-];
-
-/// On X11 the plugin lists every window with the name of its app, and its title at the end in
-/// quotes. That says what the user runs, and can be a mail or the page in a browser. On the Mac it
-/// lists the apps with a window at the level of the desktop, which can be another wallpaper. So can
-/// a window inside the desktop on Windows, where the class often holds the name of the app.
-fn without_other_apps(dump: &str) -> String {
-    let known = ["Finder", "Dock", "Window Server", "WindowManager"];
-    let is_ours = |app: &str| app.to_lowercase().contains("wallgoat");
-    let is_x11_desktop = |app: &str| {
-        let app = app.to_lowercase();
-        X11_DESKTOPS.iter().any(|desktop| app.contains(desktop))
-    };
-    let line = |line: &str| {
-        // Only the Mac numbers its windows like this. The title of an X11 window can hold anything.
-        if line.trim_start().starts_with('#')
-            && let Some((app, details)) = line.rsplit_once(" layer=")
-        {
-            let owner = app.trim_start().split_once(' ').map(|(_, owner)| owner);
-            let is_known = owner.is_some_and(|owner| {
-                known.contains(&owner) || owner.eq_ignore_ascii_case("wallgoat")
-            });
-            let app = if is_known { app } else { "  other app" };
-            return format!("{app} layer={details}");
-        }
-        // X11 again, without a type: who owns a role, and the windows of the desktop.
-        let mut words = line.trim_start().splitn(3, ' ');
-        let (first, second) = (words.next(), words.next());
-        let rest = words.next().unwrap_or_default();
-        let owner = ["desktop manager: ", "compositor: "]
-            .iter()
-            .find_map(|role| line.strip_prefix(role))
-            .and_then(|owner| owner.split_once(' '))
-            .map(|(_, app)| app);
-        let is_window = first.is_some_and(|id| id.starts_with("0x"))
-            && second.is_some_and(|depth| depth.starts_with("depth="));
-        let app = owner.or_else(|| is_window.then(|| rest.rsplit_once(' ').map_or(rest, |w| w.0)));
-        if let Some(app) = app {
-            // A dash stands for a window that does not say what it is.
-            let is_known = ["", "-"].contains(&app) || is_ours(app) || is_x11_desktop(app);
-            return if is_known {
-                line.to_owned()
-            } else {
-                line.replacen(app, "other app", 1)
-            };
-        }
-        let Some((app, details)) = line.split_once(" type=") else {
-            // Windows. The class can hold anything, the details behind it are numbers.
-            let Some((window, details)) = line.rsplit_once(" style=") else {
-                return line.to_owned();
-            };
-            let class = window.trim_start().split_once(' ');
-            let class = class.map_or(window, |(_, class)| class);
-            // What is in front of the class shows which window is inside of which.
-            let place = &window[..window.len() - class.len()];
-            let is_known = WINDOWS_CLASSES.contains(&class.trim_end());
-            let class = if is_known { class } else { "other app" };
-            return format!("{place}{class} style={details}");
-        };
-        let details = details.split('"').next().unwrap_or_default().trim_end();
-        let is_known = is_ours(app) || details.starts_with("DESKTOP") && is_x11_desktop(app);
-        let app = if is_known { app } else { "  other app" };
-        format!("{app} type={details}")
-    };
-    dump.lines().map(line).collect::<Vec<_>>().join("\n")
-}
-
 /// Tells the engine when the server of a window takes connections, however long that lasts.
 /// Loading a page while it does not would only replace it with an error.
 fn ask(app: &AppHandle, label: &str, url: &Url) {
@@ -1613,61 +1520,6 @@ mod tests {
     #[test]
     fn a_name_with_an_ampersand_shows_in_the_menu() {
         assert_eq!(menu_text("Tom & Jerry"), "Tom && Jerry");
-    }
-
-    #[test]
-    fn a_report_names_no_other_app() {
-        let dump = r#"window manager: "Openbox"
-  0x40002e mail/Mail type=NORMAL state=- depth=24 640x697+1+18 "Secret \"plan\""
-  0x40002f mail/Mail type=NORMAL state=- depth=24 640x697+1+18 "Secret layer=plan"
-  0x500001 pcmanfm/Pcmanfm type=DESKTOP state=- depth=24 800x600+0+0 "home of Ann"
-  0x600001 wallgoat/Wallgoat type=NORMAL state=- depth=32 800x600+0+0 "Wallgoat"
-  0x700001 secret/Secret Paper type=DESKTOP state=- depth=24 800x600+0+0 "Secret"
-desktop manager: 0x0 
-compositor: 0x800001 secret/Secret
-desktop windows (Some(Icons)):
-  0x400001 depth=24 - 800x600+0+0
-  0x500001 depth=24 pcmanfm/Pcmanfm 800x600+0+0
-  0x700001 depth=24 secret/Secret Paper 800x600+0+0"#;
-        let report = r#"window manager: "Openbox"
-  other app type=NORMAL state=- depth=24 640x697+1+18
-  other app type=NORMAL state=- depth=24 640x697+1+18
-  0x500001 pcmanfm/Pcmanfm type=DESKTOP state=- depth=24 800x600+0+0
-  0x600001 wallgoat/Wallgoat type=NORMAL state=- depth=32 800x600+0+0
-  other app type=DESKTOP state=- depth=24 800x600+0+0
-desktop manager: 0x0 
-compositor: 0x800001 other app
-desktop windows (Some(Icons)):
-  0x400001 depth=24 - 800x600+0+0
-  0x500001 depth=24 pcmanfm/Pcmanfm 800x600+0+0
-  0x700001 depth=24 other app 800x600+0+0"#;
-        assert_eq!(without_other_apps(dump), report);
-
-        let dump = "desktop-layer windows:
-  #12 Window Server layer=desktop pid=1 alpha=1 points=(0,0) 800x600
-  #34 Secret Paper layer=desktop pid=2 alpha=1 points=(0,0) 800x600
-  #56 Wallgoat layer=desktop icons pid=3 alpha=1 points=(0,0) 800x600
-  #78 wallgoat layer=desktop pid=4 alpha=1 points=(0,0) 800x600
-managed windows: 1";
-        let report = "desktop-layer windows:
-  #12 Window Server layer=desktop pid=1 alpha=1 points=(0,0) 800x600
-  other app layer=desktop pid=2 alpha=1 points=(0,0) 800x600
-  #56 Wallgoat layer=desktop icons pid=3 alpha=1 points=(0,0) 800x600
-  #78 wallgoat layer=desktop pid=4 alpha=1 points=(0,0) 800x600
-managed windows: 1";
-        assert_eq!(without_other_apps(dump), report);
-
-        let dump = "progman tree (top of z-order first):
-  0x10 Progman              style=0x96000000 ex=0x08000080 visible=true rect=(0,0)-(800,600) 800x600
-    0x20 Tauri Window         style=0x56000000 ex=0x00080000 visible=true rect=(0,0)-(800,600) 800x600
-    0x30 HwndWrapper[Secret style=;;1] style=0x56000000 ex=0x00000000 visible=true rect=(0,0)-(800,600) 800x600
-top-level WorkerW: 0 (0 visible)";
-        let report = "progman tree (top of z-order first):
-  0x10 Progman              style=0x96000000 ex=0x08000080 visible=true rect=(0,0)-(800,600) 800x600
-    0x20 Tauri Window         style=0x56000000 ex=0x00080000 visible=true rect=(0,0)-(800,600) 800x600
-    0x30 other app style=0x56000000 ex=0x00000000 visible=true rect=(0,0)-(800,600) 800x600
-top-level WorkerW: 0 (0 visible)";
-        assert_eq!(without_other_apps(dump), report);
     }
 
     #[test]

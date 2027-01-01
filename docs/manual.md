@@ -59,7 +59,7 @@ A program you build with plain `cargo` is never updated, but a package you build
 
 When the wallpaper cannot be shown, the tray menu says why, and Wallgoat tries again by itself.
 
-**Report for a problem** in the tray menu, or `wallgoat diagnose`, writes `wallgoat-report.txt` to your downloads, or your home folder where there is none, and opens it. An older one stays, and the new one gets a number. It has the versions, the displays, the state of the wallpaper and the windows that make up the desktop. It has no list of your sites and does not name your other apps, but the last problem can name a website or a file. Read it, then add it to an [issue](https://github.com/dayjobdoor/wallgoat/issues/new/choose).
+**Report for a problem** in the tray menu, or `wallgoat diagnose`, writes `wallgoat-report.txt` to your downloads, or your home folder where there is none, and opens it. An older one stays, and the new one gets a number. It has the versions, the displays and the state of the wallpaper. It has no list of your sites and does not name your other apps, but the last problem can name a website or a file. Read it, then add it to an [issue](https://github.com/dayjobdoor/wallgoat/issues/new/choose).
 
 ## Platforms
 
