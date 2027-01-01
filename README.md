@@ -25,7 +25,7 @@ Take the `deb` or `rpm` where you can. The AppImage brings its own browser engin
 
 The files are not signed with a paid certificate yet, so the first start shows a warning:
 
-- macOS: open Wallgoat once, then allow it under **System Settings › Privacy & Security**.
+- macOS: says that Apple could not verify that Wallgoat is free of malware. Choose **Done**, not the trash. Then open **System Settings › Privacy & Security**, scroll down, and choose **Open Anyway** next to Wallgoat. Only the first start needs this.
 - Windows: SmartScreen says "Windows protected your PC". Choose **More info**, then **Run anyway**. Smart App Control, where it is on, blocks the installer.
 
 ## Start
