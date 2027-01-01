@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths: [install.sh, .github/workflows/install.yml]
-  release:
-    types: [published]
+  # From release.yml, once the files are out.
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         run: |
           codesign --verify --deep --strict /Applications/Wallgoat.app
           # Without this mark, macOS starts it without a warning.
-          ! xattr -p com.apple.quarantine /Applications/Wallgoat.app
+          if xattr -p com.apple.quarantine /Applications/Wallgoat.app; then exit 1; fi
           open /Applications/Wallgoat.app
           sleep 10
           pgrep -x wallgoat

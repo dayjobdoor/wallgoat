@@ -109,3 +109,9 @@ jobs:
         run: |
           rm out/*.sig
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes latest.json out/wallgoat-*
+
+  # Called from here, because GitHub starts no workflow for a release that another workflow made.
+  install:
+    needs: publish
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/install.yml
