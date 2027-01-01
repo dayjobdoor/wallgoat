@@ -115,3 +115,35 @@ jobs:
     needs: publish
     if: github.event_name == 'push'
     uses: ./.github/workflows/install.yml
+
+  # Every version needs a request of its own to get into winget.
+  winget:
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Gives the token to version tags only. It can write to every public repository of its owner.
+    environment: winget
+    permissions: {}
+    steps:
+      - env:
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          KOMAC: https://github.com/russellbanks/Komac/releases/download/v2.17.2/komac-2.17.2-x86_64-unknown-linux-gnu.tar.gz
+          KOMAC_SHA256: b03b020eec98acfb0b53e284a6e21815b884be33de6785b97e7a120f0e748966
+        run: |
+          if [ -z "$GITHUB_TOKEN" ]; then
+            echo "::warning::no WINGET_TOKEN, so winget keeps the older version"
+            exit 0
+          fi
+          # Komac copies the texts from the version before.
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GITHUB_TOKEN" \
+            https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/d/dayjobdoor/Wallgoat)
+          if [ "$status" = 404 ]; then
+            echo "::warning::the first request is not in winget yet"
+            exit 0
+          fi
+          curl -fsSL -o komac.tar.gz "$KOMAC"
+          echo "$KOMAC_SHA256  komac.tar.gz" | sha256sum -c
+          tar -xzf komac.tar.gz
+          files="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          "$(find . -name komac -type f)" update dayjobdoor.Wallgoat --version "${GITHUB_REF_NAME#v}" \
+            --urls "$files/wallgoat-windows-x64.exe" "$files/wallgoat-windows-arm64.exe" --submit
