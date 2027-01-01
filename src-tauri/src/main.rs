@@ -10,14 +10,14 @@ mod platform;
 mod temp;
 mod update;
 
-use config::Config;
+use config::{Config, Site};
 use engine::{Cmd, Engine, Saved, Suggested, USAGE};
 use page::{Folders, Page};
 use std::{
     env,
     ffi::OsString,
     fmt::Display,
-    fs::File,
+    fs::{self, File},
     io::{self, Write},
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
@@ -26,7 +26,7 @@ use std::{
         mpsc::{Sender, channel},
     },
 };
-use tauri::{AppHandle, Env, Listener, Manager, RunEvent, State, tray::TrayIconBuilder};
+use tauri::{AppHandle, Env, Listener, Manager, RunEvent, State, Url, tray::TrayIconBuilder};
 
 type Shared = Arc<Mutex<Config>>;
 
@@ -161,6 +161,24 @@ fn config_path(app: &AppHandle) -> tauri::Result<PathBuf> {
     Ok(config::mac_path(path, xdg, &home, &app.config().identifier))
 }
 
+/// The goat, for the first start. A copy in the folder of the user: the one of the AppImage would
+/// move with each start, and this one is theirs to change.
+fn first_site(data: &Path) -> io::Result<Site> {
+    let folder = data.join("goat");
+    fs::create_dir_all(&folder)?;
+    match File::create_new(folder.join("index.html")) {
+        Ok(mut page) => page.write_all(include_bytes!("../../examples/goat/index.html"))?,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
+    }
+    let url = Url::from_directory_path(&folder).map_err(|()| io::ErrorKind::InvalidInput)?;
+    Ok(Site {
+        url: url.into(),
+        title: "Goat".into(),
+        ..Site::default()
+    })
+}
+
 /// The command to start with, if there is one.
 fn first_cmd(args: impl Iterator<Item = OsString>, cwd: &Path) -> Result<Option<Cmd>, String> {
     let args = args
@@ -222,7 +240,20 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let path = config_path(app.handle())?;
-            let (config, problem) = Config::load(&path);
+            let is_first_start = !path.exists();
+            let (mut config, problem) = Config::load(&path);
+            if is_first_start && problem.is_none() {
+                let saved = first_site(&app.path().app_local_data_dir()?).and_then(|site| {
+                    config.sites.push(site);
+                    // At once: who keeps the goat changes nothing, and then nothing else saves.
+                    config.save(&path)
+                });
+                if let Err(e) = saved {
+                    log(format_args!("cannot keep the first wallpaper: {e}"));
+                }
+                // A wallpaper alone would not tell where to go from here.
+                sender.send(Cmd::Settings)?;
+            }
             let shared: Shared = Arc::new(Mutex::new(config));
             app.manage(shared.clone());
 
@@ -310,8 +341,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use config::Site;
-    use std::fs;
     use temp::Temp;
 
     #[test]
@@ -327,6 +356,20 @@ mod tests {
         };
         assert!(check_new_sites(&config, &Config::default()).is_err());
         assert_eq!(check_new_sites(&config, &config), Ok(()));
+    }
+
+    #[test]
+    fn the_first_wallpaper_can_be_shown_and_keeps_changes() {
+        let folder = Temp::new("first");
+        let site = first_site(&folder).unwrap();
+        assert!(matches!(
+            Page::find(&site.url, true),
+            Ok(Page::Folder { .. })
+        ));
+        let page = folder.join("goat").join("index.html");
+        fs::write(&page, "mine").unwrap();
+        assert_eq!(first_site(&folder).unwrap(), site);
+        assert_eq!(fs::read_to_string(page).unwrap(), "mine");
     }
 
     #[test]

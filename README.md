@@ -73,11 +73,11 @@ Take the `deb` or `rpm` where you can. The AppImage brings its own browser engin
 
 ## Start
 
-Wallgoat lives in the menu bar or the tray. On the first start it opens the settings. Paste the address of a website, or the path of a folder, page, image or video, and save.
+Wallgoat lives in the menu bar or the tray. On the first start it shows a goat at a lake, in the light of the hour, and opens the settings. Paste the address of a website, or the path of a folder, page, image or video, and save.
 
 GNOME shows the tray only with the extension [AppIndicator Support](https://extensions.gnome.org/extension/615/appindicator-support/). Without it, use the [command line](docs/manual.md#command-line).
 
-For a page of your own, start from an example: [aurora](examples/aurora/index.html), a clock under northern lights, or [goat](examples/goat/index.html), a goat at a lake in the light of the hour. Each is one file without libraries or images.
+For a page of your own, change the goat: its address in the settings leads to your copy, and the wallpaper follows when you save the file. Another example is [aurora](examples/aurora/index.html), a clock under northern lights. Each is one file without libraries or images.
 
 ## Features
 
