@@ -212,11 +212,6 @@ impl Config {
         serde_json::to_string(&config).expect("only text and numbers")
     }
 
-    /// `next`, unless these are no longer the settings it was made from.
-    pub fn edited_to(&self, next: Self, base_fingerprint: &str) -> Option<Self> {
-        (self.fingerprint() == base_fingerprint).then_some(next)
-    }
-
     pub fn save(&self, path: &Path) -> io::Result<()> {
         if let Some(link) = dangling_link(path) {
             let text = text!(
@@ -528,13 +523,13 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_replaces_no_change_from_elsewhere_except_the_current_site() {
+    fn the_fingerprint_tells_every_change_except_the_current_site() {
         let mut now = config(2);
         let base = now.fingerprint();
         now.current = 1;
-        assert_eq!(now.edited_to(config(3), &base), Some(config(3)));
+        assert_eq!(now.fingerprint(), base);
         now.enabled = !now.enabled;
-        assert_eq!(now.edited_to(config(3), &base), None);
+        assert_ne!(now.fingerprint(), base);
     }
 
     #[test]

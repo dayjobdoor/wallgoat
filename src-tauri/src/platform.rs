@@ -30,14 +30,13 @@ pub use system::prefers_japanese;
 
 /// `languages` as the system names them, the best one first: `ja-JP` or `ja_JP.UTF-8`.
 #[cfg(unix)]
-fn is_japanese_first(languages: impl Iterator<Item = String>) -> bool {
+fn is_japanese_first(mut languages: impl Iterator<Item = String>) -> bool {
     languages
-        .filter_map(|name| match name.split(['-', '_', '.']).next() {
+        .find_map(|name| match name.split(['-', '_', '.']).next() {
             Some("ja") => Some(true),
             Some("en") => Some(false),
             _ => None,
         })
-        .next()
         .unwrap_or(false)
 }
 

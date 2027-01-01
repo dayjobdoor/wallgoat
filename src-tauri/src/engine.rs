@@ -306,6 +306,25 @@ enum Load {
     Fresh,
 }
 
+/// Where an error came from, so that a later success takes only its own away.
+#[derive(Clone, Copy, PartialEq)]
+enum Source {
+    Update,
+    /// Browsing mode and `add-page`.
+    Browsing,
+    Other,
+}
+
+impl Source {
+    fn of(cmd: &Cmd) -> Self {
+        match cmd {
+            Cmd::NotUpdated(_) => Self::Update,
+            Cmd::Browse | Cmd::AddPage => Self::Browsing,
+            _ => Self::Other,
+        }
+    }
+}
+
 /// What we know about the server of a window. Decides when to load, so that a page stays while
 /// its server does not answer.
 struct Server {
@@ -484,11 +503,7 @@ pub struct Engine {
     window_failed: bool,
     retry_at: Instant,
     /// Shown in the tray menu, because the settings window is usually closed.
-    error: Option<String>,
-    /// What `error` said when an update failed, so that a later success takes only that away.
-    update_error: Option<String>,
-    /// The same for browsing mode and `add-page`.
-    browsing_error: Option<String>,
+    error: Option<(Source, String)>,
     /// Shown there too, but nothing is wrong.
     notice: Option<String>,
     new_version: Option<String>,
@@ -518,8 +533,6 @@ impl Engine {
             window_failed: false,
             retry_at: Instant::now(),
             error: None,
-            update_error: None,
-            browsing_error: None,
             notice: None,
             new_version: None,
             is_updating: false,
@@ -583,7 +596,10 @@ impl Engine {
                     let _ = self.cover(&label, covered);
                 }
                 Ok(cmd) => {
-                    let _ = self.report(|e| e.handle(cmd));
+                    let source = Source::of(&cmd);
+                    if let Err(e) = self.report(|e| e.handle(cmd)) {
+                        self.error = Some((source, e));
+                    }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -609,7 +625,7 @@ impl Engine {
         let result = action(self);
         if let Err(e) = &result {
             self.tell(e);
-            self.error = Some(e.clone());
+            self.error = Some((Source::Other, e.clone()));
         }
         if let Err(e) = self.update_menu() {
             log(e);
@@ -625,7 +641,8 @@ impl Engine {
     /// The one to show, because there is room for one only.
     fn problem(&self) -> Option<String> {
         let offline = || self.shown.iter().find_map(Shown::problem);
-        self.error.clone().or_else(offline)
+        let error = self.error.as_ref().map(|(_, text)| text.clone());
+        error.or_else(offline)
     }
 
     fn handle(&mut self, cmd: Cmd) -> Result<(), String> {
@@ -659,15 +676,11 @@ impl Engine {
             Cmd::Suggest(url) => return self.suggest(url),
             Cmd::AddPage | Cmd::Browse => {
                 // No change of the settings follows, which would clear it.
-                if self.error == self.browsing_error.take() {
-                    self.error = None;
-                }
-                let result = match cmd {
+                self.forget_error(Source::Browsing);
+                return match cmd {
                     Cmd::AddPage => self.add_page(),
                     _ => self.toggle_browsing(),
                 };
-                self.browsing_error = result.clone().err();
-                return result;
             }
             Cmd::Reload => return self.reload(|_| true, Server::reload_now),
             Cmd::Online { label, at_once } => return self.online(&label, at_once),
@@ -697,9 +710,7 @@ impl Engine {
             Cmd::UpToDate => {
                 self.is_updating = false;
                 self.new_version = None;
-                if self.error == self.update_error.take() {
-                    self.error = None;
-                }
+                self.forget_error(Source::Update);
                 let version = &self.app.package_info().version;
                 let notice = text!("{version} is the newest version", "{version} は最新です");
                 let _ = self.app.emit("wallgoat-message", &notice);
@@ -708,7 +719,6 @@ impl Engine {
             }
             Cmd::NotUpdated(error) => {
                 self.is_updating = false;
-                self.update_error = Some(error.clone());
                 return Err(error);
             }
             Cmd::Lost(label) => {
@@ -734,6 +744,10 @@ impl Engine {
         self.change(next, true)
     }
 
+    fn forget_error(&mut self, from: Source) {
+        self.error.take_if(|(source, _)| *source == from);
+    }
+
     fn add_page(&self) -> Result<(), String> {
         let is_browsing = |shown: &&Shown| self.is_browsing(&shown.view.display);
         let shown = self.shown.iter().find(is_browsing);
@@ -757,9 +771,9 @@ impl Engine {
 
     /// `None` when something else changed the settings since, which the user has not seen yet.
     fn save(&mut self, config: Config, base_fingerprint: &str) -> Result<Option<Saved>, String> {
-        let Some(config) = self.config.edited_to(config, base_fingerprint) else {
+        if self.config.fingerprint() != base_fingerprint {
             return Ok(None);
-        };
+        }
         match self.report(|e| e.change(config.clone(), true)) {
             Err(e) if self.config != config => Err(e),
             result => Ok(Some(Saved {
