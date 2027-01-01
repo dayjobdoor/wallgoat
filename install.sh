@@ -55,6 +55,8 @@ linux() {
 		download "wallgoat-linux-$arch.deb"
 		# apt reads the file as a user of its own.
 		chmod 755 "$folder"
+		# An old list names packages that the servers no longer have.
+		as_root apt-get update
 		as_root apt-get install -y "$folder/wallgoat-linux-$arch.deb"
 	elif command -v dnf >/dev/null; then
 		download "wallgoat-linux-$arch.rpm"
