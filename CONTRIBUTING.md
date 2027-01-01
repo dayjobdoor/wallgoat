@@ -45,7 +45,8 @@ Wallpaper windows show untrusted sites. Never add them to `src-tauri/capabilitie
 Set the version in `src-tauri/Cargo.toml`, run `cargo check` to update `Cargo.lock`, and push both. Then tag that commit:
 
 ```console
-git tag v0.1.0 && git push origin v0.1.0
+tag="v$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)"
+git tag "$tag" && git push origin "$tag"
 ```
 
 `release.yml` runs the tests of CI again, builds for every system and publishes once all files are there. To rehearse without publishing, run `gh workflow run release.yml`.

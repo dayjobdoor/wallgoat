@@ -7,6 +7,7 @@ Ordered by what blocks people most. No dates. What works today is in the [README
 - [ ] Try it on a real PC with Windows 11. A virtual machine with one display works; still open are several displays, a real graphics card, sleep and locking.
 - [ ] Try several displays on macOS. So far only sway has been tested with two.
 - [ ] Try `mise use -g github:dayjobdoor/wallgoat` with the published files. On macOS mise drops the outer `Wallgoat.app` folder, which may break start at login and updates. Document it only if it works.
+- [ ] winget. The [request](https://github.com/microsoft/winget-pkgs/pull/524686) is open. Name it in the README once it is in.
 - [ ] Scoop bucket and an AUR package.
 - [ ] Sign the Windows installer. SignPath Foundation is free for open source, but wants a released project with some reputation.
 - [ ] Test on Hyprland, niri, COSMIC and full KDE Plasma and GNOME desktops.

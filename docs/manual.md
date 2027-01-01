@@ -17,13 +17,21 @@ Start a relative path with `./` or `../`; a plain `name` is taken for a website 
 
 The `deb` and `rpm` packages put `wallgoat` on the `PATH`. Elsewhere, use the full path:
 
-- macOS: `/Applications/Wallgoat.app/Contents/MacOS/wallgoat`
+- macOS: `/Applications/Wallgoat.app/Contents/MacOS/wallgoat`. The `curl` command installs into `~/Applications` when you may not write to `/Applications`.
 - Windows: `%LOCALAPPDATA%\Wallgoat\wallgoat.exe`
-- AppImage: the file you downloaded
+- AppImage: the file you downloaded, or `~/.local/bin/wallgoat` from the `curl` command
 
 ## Pages made for Wallgoat
 
-`<html>` gets the class `is-wallgoat`, so a page can adapt. For an example, run `wallgoat add ./examples/goat` in a copy of the [repository](https://github.com/dayjobdoor/wallgoat). In browsing mode the goat answers a click.
+`<html>` gets the class `is-wallgoat`, so a page can adapt.
+
+The goat of the first start is such a page, and a copy of your own to change. In browsing mode it answers a click. An update of Wallgoat leaves it as it is. It is in the folder `dev.dayjobdoor.wallgoat/goat` in:
+
+- Linux: `$XDG_DATA_HOME`, or `~/.local/share`
+- macOS: `~/Library/Application Support`
+- Windows: `%LOCALAPPDATA%`
+
+Another one is the [aurora clock](../examples/aurora/index.html).
 
 A website can offer a wallpaper with a link. Wallgoat shows it in the settings, and only saving adds it. The AppImage does not register these links, the other packages do.
 
@@ -38,7 +46,7 @@ A local page can read every file in its folder and send it to the internet, so k
 `config.json` is in the folder `dev.dayjobdoor.wallgoat` in:
 
 - Linux: `$XDG_CONFIG_HOME`, or `~/.config`. Start at login uses the same place.
-- macOS: `~/Library/Application Support`. To keep it with your dotfiles, quit Wallgoat and move the folder to `$XDG_CONFIG_HOME` or `~/.config`; a file there goes first. Without any file, Wallgoat starts one in `$XDG_CONFIG_HOME` if that is set.
+- macOS: `~/Library/Application Support`. To keep it with your dotfiles, quit Wallgoat and move `config.json` to the folder of the same name in `$XDG_CONFIG_HOME` or `~/.config`; a file there goes first. Leave the folder `goat` where it is, because the settings name its place. Without any file, Wallgoat starts one in `$XDG_CONFIG_HOME` if that is set.
 - Windows: `%APPDATA%`
 
 The file can be a symbolic link. On macOS, Finder and the login do not know the variables of your shell, so they only find `~/.config`. To keep the file anywhere else, make `~/.config/dev.dayjobdoor.wallgoat` a link to its folder.
