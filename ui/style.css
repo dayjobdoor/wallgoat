@@ -1,0 +1,14 @@
+:root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; /* The footer would cover the focused field. */ scroll-padding-bottom: 80px; }
+body { margin: 0; }
+form { display: grid; gap: 10px; padding: 20px 20px 0; }
+h1 { position: absolute; clip-path: inset(50%); }
+h2 { font-size: 16px; margin: 8px 0 0; }
+fieldset { display: grid; gap: 8px; margin: 0 0 12px; border: 1px solid GrayText; border-radius: 8px; }
+fieldset > label:has(input:not([type='checkbox'])):not(.line), details label { display: grid; gap: 2px; }
+input:not([type]), textarea { box-sizing: border-box; width: 100%; font: inherit; padding: 4px 6px; }
+textarea { font-family: ui-monospace, monospace; font-size: 12px; }
+input[type='number'] { width: 6em; }
+input[type='range'] { vertical-align: middle; }
+p { margin: 0; }
+button { justify-self: start; font: inherit; padding: 4px 12px; }
+footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin: 0 -20px; padding: 12px 20px; background: Canvas; border-top: 1px solid GrayText; }

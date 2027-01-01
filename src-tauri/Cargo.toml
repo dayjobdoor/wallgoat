@@ -1,0 +1,61 @@
+[package]
+name = "wallgoat"
+version = "0.1.0"
+description = "Any website, local page, image or video as your desktop wallpaper, on macOS, Windows and Linux"
+license = "MIT"
+authors = ["dayjobdoor"]
+repository = "https://github.com/dayjobdoor/wallgoat"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The default without `compression`, which costs more than it saves on our few pages, and without
+# `dynamic-acl`, which is for permissions that change while the app runs.
+tauri = { version = "2.13.1", default-features = false, features = ["common-controls-v6", "dbus", "tray-icon", "wry", "x11"] }
+tauri-plugin-autostart = "2.7"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-wallpaper = "5"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = "0.3"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSLocale", "NSString"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "system-proxy"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+# The other systems bring TLS along. OpenSSL differs between distributions.
+tauri-plugin-updater = "2.14"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Console", "Win32_System_Power", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+# Debug information of almost 500 packages costs a quarter of a fresh build. Our own code keeps it.
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+# The browser engine does the heavy work, so size matters more than speed here.
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+# No panic = "abort" here: WebKit throws when a page cancels a request that we answer, which every
+# video player does. wry catches that, but with abort the app dies.
+
+# Except for what never rests: on the Mac it looks at all windows every second.
+[profile.release.package.as-wallpaper]
+opt-level = 3

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "Only the settings window gets IPC. Wallpaper windows show untrusted sites: never list them here.",
+  "windows": ["settings"],
+  "permissions": ["core:event:default", "core:window:allow-destroy", "allow-get-state", "allow-save-config", "allow-take-suggested", "allow-export-settings"]
+}

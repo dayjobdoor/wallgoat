@@ -1,0 +1,111 @@
+name: Release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  # A rehearsal: everything but the release itself. The files stay with the run for a week.
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The tag must match the version in Cargo.toml
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but Cargo.toml says $version"
+            exit 1
+          fi
+
+  test:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - { os: macos-26, target: universal-apple-darwin, bundles: "app,dmg", name: macos-universal }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc, bundles: nsis, name: windows-x64 }
+          - { os: windows-2025, target: aarch64-pc-windows-msvc, bundles: nsis, name: windows-arm64 }
+          # The oldest supported Ubuntu: a binary only runs on the same or a newer glibc.
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, bundles: "deb,rpm,appimage", name: linux-x64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, bundles: "deb,rpm,appimage", name: linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: .github/linux-deps.sh rpm xdg-utils
+      - run: rustup toolchain install
+      - run: rustup target add ${{ runner.os == 'macOS' && 'aarch64-apple-darwin x86_64-apple-darwin' || matrix.target }}
+      # From the job "licenses" in ci.yml.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: licenses
+          path: src-tauri
+      # Only here are updates signed and the licences added, so a build works everywhere else without them.
+      - name: Build
+        working-directory: src-tauri
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: >
+          npx --yes @tauri-apps/cli@2.13.1 build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          --config '{"bundle":{"createUpdaterArtifacts":true,"resources":["THIRD-PARTY-LICENSES.txt"]}}'
+      # No version in the names, so releases/latest/download/<name> never changes.
+      - name: Collect
+        run: |
+          mkdir out
+          for type in dmg app.tar.gz exe deb rpm AppImage; do
+            for file in "src-tauri/target/${{ matrix.target }}/release/bundle"/*/*."$type"; do
+              if [ -f "$file" ]; then cp "$file" "out/wallgoat-${{ matrix.name }}.$type"; fi
+              if [ -f "$file.sig" ]; then cp "$file.sig" "out/wallgoat-${{ matrix.name }}.$type.sig"; fi
+            done
+          done
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    # Needs every build: a release must not go out with files missing.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: out
+          merge-multiple: true
+      # Fails when a file has no signature.
+      - run: |
+          .github/latest-json.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" out > latest.json
+          cat latest.json
+      # gh keeps the release a draft until every file is uploaded.
+      - if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm out/*.sig
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes latest.json out/wallgoat-*

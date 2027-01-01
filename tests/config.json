@@ -1,0 +1,10 @@
+{
+  "sites": [
+    {
+      "url": "https://a.test", "title": "A", "favorite": false, "css": "", "js": "", "invert": false, "still": false,
+      "only": "", "reloadMinutes": 0, "startsAt": "", "look": "none"
+    }
+  ],
+  "current": 0, "enabled": true, "mute": true, "offOnBattery": false, "checkUpdates": true,
+  "switchMinutes": 0, "fps": 0, "opacity": 100, "mainDisplay": null, "allDisplays": false, "onlyFavorites": false, "pinned": {}
+}

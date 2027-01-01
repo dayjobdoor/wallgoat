@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>Wallgoat Settings</title>
+	<link rel="stylesheet" href="style.css">
+	<script type="module" src="main.js"></script>
+</head>
+<body>
+	<!-- For screen readers. The window has the same title. -->
+	<h1>Wallgoat Settings</h1>
+	<form id="form" inert>
+		<h2>Sites</h2>
+		<div id="sites"></div>
+		<p class="line">
+			<button type="button" id="add">Add site</button>
+			<button type="button" id="export">Export</button>
+			<label>Import <input type="file" id="import" accept=".json,application/json"></label>
+		</p>
+
+		<h2>Wallpaper</h2>
+		<label><input type="checkbox" name="enabled"> Show wallpaper</label>
+		<label><input type="checkbox" name="mute"> Mute audio and video</label>
+		<label><input type="checkbox" name="offOnBattery"> Turn off while on battery</label>
+		<label><input type="checkbox" name="autostart"> Start at login</label>
+		<label><input type="checkbox" name="checkUpdates"> Look for a new version once a day</label>
+		<label>Next site every <input type="number" name="switchMinutes" min="0" max="10080" required> minutes (0 = never)</label>
+		<label><input type="checkbox" name="onlyFavorites"> Next, previous, random and the timer use only favorites</label>
+		<label>Limit animations to <input type="number" name="fps" min="0" max="240" required> frames per second (0 = no limit)</label>
+		<label>Opacity <input type="range" name="opacity" min="10" max="100" step="5"> <output id="opacity-value"></output></label>
+		<label>Main display <select name="mainDisplay"></select></label>
+		<label><input type="checkbox" name="allDisplays"> Show on all displays. Sound and browsing mode stay on the main one</label>
+		<div id="pins"></div>
+
+		<footer>
+			<output id="status" role="status"></output>
+			<button type="submit">Save</button>
+		</footer>
+	</form>
+
+	<template id="site">
+		<fieldset>
+			<legend><label><input type="radio" name="current"> Show this site</label></legend>
+			<label>URL, or the path of a folder, page, image or video <input data-key="url" required placeholder="https://example.com" spellcheck="false" autocapitalize="off"></label>
+			<label>Title <input data-key="title"></label>
+			<label><input type="checkbox" data-key="favorite"> Favorite. Comes first in the tray menu</label>
+			<label><input type="checkbox" data-key="invert"> Invert colors</label>
+			<label><input type="checkbox" data-key="still"> Stop animations, which saves power. Data stays live</label>
+			<label class="line">Reload every <input type="number" data-key="reloadMinutes" min="0" max="10080" value="0" required> minutes (0 = never)</label>
+			<label class="line">Switch to it at <input type="time" data-key="startsAt"></label>
+			<label class="line">Switch to it when the system turns <select data-key="look"><option value="none">(never)</option><option value="light">light</option><option value="dark">dark</option></select></label>
+			<details>
+				<summary>Part of the page, custom CSS and JavaScript</summary>
+				<label>Show only the element with this CSS selector <input data-key="only" placeholder="#chart" spellcheck="false" autocapitalize="off"></label>
+				<label>CSS <textarea data-key="css" rows="4" spellcheck="false"></textarea></label>
+				<label>JavaScript <textarea data-key="js" rows="4" spellcheck="false"></textarea></label>
+			</details>
+			<button type="button" class="remove">Remove</button>
+		</fieldset>
+	</template>
+</body>
+</html>

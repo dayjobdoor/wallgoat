@@ -1,0 +1,6 @@
+# The same compiler everywhere. With `stable`, a new lint fails a build that nobody changed.
+# rustup installs it by itself. The oldest one that works is in src-tauri/Cargo.toml.
+[toolchain]
+channel = "1.101.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

@@ -1,0 +1,26 @@
+name: Problem
+description: Something does not work
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [known limits](https://github.com/dayjobdoor/wallgoat/blob/main/docs/manual.md#known-limits) may have the answer already. For a security hole, use [the private form](https://github.com/dayjobdoor/wallgoat/security/advisories/new) instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens, and what did you expect?
+      description: Name the site if it only happens there.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can somebody else see it?
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Choose "Report for a problem" in the tray menu, or run `wallgoat diagnose`. Read the file before you paste it, because a problem can name a website or a file. If Wallgoat does not start, name your system and the file you installed.
+      render: text
+    validations:
+      required: true

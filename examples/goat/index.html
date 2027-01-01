@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>Goat</title>
+	<style>
+		/* The gradient only shows until the first picture is ready. */
+		html, body { height: 100%; margin: 0; overflow: hidden; background: linear-gradient(#22345e, #6d7390 66%, #2b3340 66%, #1c2416 80%); }
+		/* 1600 by 1000, and large enough to fill the screen. The goat is near the middle, so it shows on a display of any shape. */
+		#stage { position: fixed; left: 50%; top: 50%; translate: -50% -50%; width: max(100vw, 160vh); height: max(100vh, 62.5vw); container-type: size; }
+		canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .6s; }
+		canvas.ready { opacity: 1; }
+		#goat { position: absolute; left: 36%; top: 45.7%; width: 25%; height: 36.2%; padding: 0; border: 0; border-radius: 2cqw; background: none; cursor: pointer; outline: none; }
+		#goat:focus-visible { outline: .3cqw solid #fff; }
+
+		#zzz { position: absolute; left: 61%; top: 46%; color: #fff; font: 700 2cqw/1 system-ui, sans-serif; opacity: 0; will-change: transform, opacity; }
+		#zzz b { position: relative; top: -.7em; font-size: 1.4em; }
+		@media (prefers-reduced-motion: no-preference) {
+			/* In steps, because each frame costs power and it drifts slowly. */
+			.snore #zzz { animation: snore 3s steps(12); }
+			.hop #goat { animation: hop .45s; }
+		}
+		.still[data-phase=night] #zzz { opacity: 1; }
+		@media (prefers-reduced-motion: reduce) { [data-phase=night] #zzz { opacity: 1; } }
+		/* Each has the name of its class: the script takes that class off at the end. */
+		@keyframes snore { 40% { opacity: 1; } 100% { transform: translate(2cqw, -4cqw); } }
+		@keyframes hop { 40% { transform: translateY(-13%); } }
+
+		#says {
+			position: fixed; left: 50%; bottom: 58%; translate: -50%; width: max-content; max-width: 70vw; padding: .7em 1.1em; border-radius: 1.2em;
+			background: #fffffff0; color: #1d2233; font: 600 clamp(16px, 1.5vw, 30px)/1.4 system-ui, sans-serif; box-shadow: 0 .4em 1.6em #0003;
+		}
+		/* Not `display: none`: a screen reader would miss the first words. */
+		#says:empty { padding: 0; box-shadow: none; }
+	</style>
+</head>
+<body>
+	<div id="stage">
+		<canvas id="land"></canvas>
+		<button id="goat" aria-label="Goat"><canvas></canvas></button>
+		<div id="zzz" aria-hidden="true">z<b>z</b></div>
+	</div>
+	<div id="says" role="status"></div>
+
+	<!-- The landscape: one still picture, drawn again every five minutes, so it costs nothing in between.
+		In a drawing of 1600 by 1000, with y down. -->
+	<script type="x-shader" id="landscape">
+		precision highp float;
+		uniform vec2 size, sun;            // pixels; the sun or moon in the units of the drawing
+		uniform vec3 zenith, horizon, glow, haze, shade;
+		uniform float night;
+
+		float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+		float noise(vec2 p) {
+			vec2 i = floor(p), f = fract(p);
+			f = f * f * f * (f * (f * 6. - 15.) + 10.);
+			return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+		}
+		// Like `smoothstep`, which may not run from the larger to the smaller number.
+		float ramp(float from, float to, float x) { x = clamp((x - from) / (to - from), 0., 1.); return x * x * (3. - 2. * x); }
+		const mat2 turn = mat2(.8, .6, -.6, .8);
+		float fbm(vec2 p) {
+			float sum = 0., part = .5;
+			for (int i = 0; i < 6; i++) { sum += part * noise(p); p = turn * p * 2.03; part *= .5; }
+			return sum;
+		}
+		// Sharp crests, as on rock.
+		float ridged(vec2 p) {
+			float sum = 0., part = .5, last = 1.;
+			for (int i = 0; i < 7; i++) {
+				float n = 1. - abs(noise(p) * 2. - 1.);
+				n *= n;
+				sum += part * n * last; last = n; p = turn * p * 2.1; part *= .5;
+			}
+			return sum;
+		}
+
+		// Turned, or the grid of the noise shows as upright lines.
+		float relief(vec2 p) { return ridged(turn * p); }
+
+		const float SHORE = 668.;
+
+		vec3 sky(vec2 p) {
+			float up = clamp((SHORE - p.y) / 668., 0., 1.);
+			vec3 color = mix(horizon, zenith, pow(up, .62));
+			float far = distance(p, sun);
+			color += glow * (.60 * exp(-far / 70.) + .22 * exp(-far / 380.)) * mix(1., .45, night);
+			// Clouds: brighter where there is less cloud toward the sun.
+			vec2 c = vec2(p.x * .0019, p.y * .0062 + 1.7);
+			vec2 bend = 1.1 * vec2(fbm(c * 1.4 + 7.), fbm(c * 1.4 + 2.));
+			float thick = fbm(c * 1.5 + bend), ahead = fbm(c * 1.5 + bend + normalize(sun - p) * vec2(.05, .11));
+			float cloud = ramp(.50, .80, thick) * ramp(.02, .22, up);
+			float side = clamp(.5 + 5.5 * (thick - ahead), 0., 1.);
+			vec3 lit = mix(haze * .72, glow * 1.05 + .06, side * (.45 + .55 * exp(-far / 620.)));
+			color = mix(color, lit, cloud * mix(.85, .30, night));
+			// Stars
+			vec2 cell = floor(p / 9.), at = (fract(p / 9.) - .5) * 9.;
+			float h = hash(cell + 3.1);
+			vec2 off = (vec2(hash(cell + 9.7), hash(cell + 5.3)) - .5) * 6.;
+			float star = step(.965, h) * ramp(1.25, .0, length(at - off)) * pow(hash(cell + 1.9), 3.);
+			color += night * star * 1.6 * (1. - cloud) * ramp(.02, .4, up);
+			// The disc, with the seas of the moon at night.
+			float disc = ramp(1.2, -1.2, far - mix(34., 40., night));
+			vec3 face = mix(vec3(1., .98, .92) * 1.15, vec3(.93, .94, 1.) * (.72 + .36 * fbm((p - sun) * .045 + 4.)), night);
+			return mix(color, face, disc);
+		}
+
+		// Noise and its slope.
+		vec3 slope(vec2 p) {
+			vec2 i = floor(p), f = fract(p);
+			vec2 u = f * f * f * (f * (f * 6. - 15.) + 10.), du = 30. * f * f * (f * (f - 2.) + 1.);
+			float a = hash(i), b = hash(i + vec2(1, 0)), c = hash(i + vec2(0, 1)), d = hash(i + vec2(1, 1));
+			float k = a - b - c + d;
+			return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx));
+		}
+		// Mountains in kilometers: x to the right, y up, z away from the eye. Steep places get less detail, as if water had worn them.
+		float ground(vec2 at, int detail) {
+			vec2 p = at * .21 + vec2(3.7, 1.3), d = vec2(0);
+			float sum = 0., part = 1.;
+			for (int i = 0; i < 13; i++) {
+				if (i >= detail) break;
+				vec3 n = slope(p);
+				d += n.yz;
+				sum += part * n.x / (1. + dot(d, d));
+				part *= .49; p = turn * p * 2.03;
+			}
+			float rise = ramp(5., 15., at.y) * (1. - .35 * ramp(17., 30., at.y));
+			return rise * (sum * 3.7 + 1.7 * exp(-pow(length((at - vec2(4.1, 14.5)) / vec2(2.6, 3.4)), 1.35)) * (.5 + sum)) - .25;
+		}
+		const vec3 EYE = vec3(0, .35, 0);
+		// The color, and 0 where the ray meets only sky.
+		vec4 mountains(vec2 p) {
+			vec3 ray = normalize(vec3((p.x - 800.) / 1150., (SHORE - p.y) / 1150., 1));
+			float far = 5.2, step_ = 0.;
+			bool hit = false;
+			for (int i = 0; i < 220; i++) {
+				vec3 at = EYE + ray * far;
+				if (at.y > 7.5 || far > 34.) break;
+				float gap = at.y - ground(at.xz, 8);
+				if (gap < 0.) { hit = true; break; }
+				step_ = gap * .40 + .0006 * far;
+				far += step_;
+			}
+			if (!hit) return vec4(0);
+			// The steps overshoot, which would show as bands.
+			float before = far - step_;
+			for (int i = 0; i < 7; i++) {
+				float mid = .5 * (before + far);
+				vec3 at = EYE + ray * mid;
+				if (at.y < ground(at.xz, 8)) far = mid; else before = mid;
+			}
+			vec3 at = EYE + ray * far;
+			float e = .0009 * far;
+			float h = ground(at.xz, 13);
+			vec3 n = normalize(vec3(h - ground(at.xz + vec2(e, 0), 13), e, h - ground(at.xz + vec2(0, e), 13)));
+			// From the side, or every slope in view would lie in the shade.
+			vec3 to = normalize(vec3((sun.x - 800.) / 640., .24 + max(0., SHORE - sun.y) / 620., -.55));
+			float shadow = 1., t = .05;
+			for (int i = 0; i < 36; i++) {
+				vec3 q = at + to * t;
+				float gap = q.y - ground(q.xz, 7);
+				shadow = min(shadow, 14. * gap / t);
+				if (shadow < .01 || q.y > 7.5) break;
+				t += clamp(gap * .7, .03, .9);
+			}
+			shadow = ramp(0., 1., shadow);
+			float light = max(0., dot(n, to)) * shadow;
+			float open = .55 + .45 * n.y;
+			float rough = fbm(at.xz * 7.);
+			vec3 rock = mix(vec3(.17, .155, .15), vec3(.36, .32, .29), fbm(vec2(at.y * 9. + rough * 2., at.x * 1.2)));
+			rock = mix(rock, vec3(.16, .19, .10) * (.6 + .8 * rough), ramp(.55, .85, n.y) * ramp(1.5, .5, at.y));
+			float snow = ramp(.42, .62, n.y + .16 * (rough - .5) + .14 * (at.y - 2.3)) * ramp(.9, 1.9, at.y + .9 * (rough - .5));
+			vec3 color = mix(rock, vec3(.84, .88, .95), snow);
+			color *= shade * open * .72 + glow * light * 1.28 + glow * .10 * max(0., dot(n, normalize(vec3(-to.x, .1, -to.z))));
+			// Air: it takes the color of the sky away from the sun and of the sun near it, and lies thick over the lake.
+			vec3 mist = mix(haze, glow, .42 * exp(-distance(p, sun) / 480.));
+			float air = 1. - exp(-.038 * max(0., far - 4.) - .30 * exp(-at.y * 1.7) * max(0., far - 5.) * .35);
+			return vec4(mix(color, mist, air), 1);
+		}
+
+		// 1 inside a row of firs.
+		float firs(vec2 p, float base, float wide, float tall, float seed) {
+			float inside = 0.;
+			float c = floor(p.x / wide);
+			for (int k = -2; k <= 2; k++) {
+				float id = c + float(k);
+				float r = hash(vec2(id, seed)), s = hash(vec2(id, seed + 4.));
+				float x = (id + .5 + (s - .5) * .8) * wide;
+				float high = tall * (.45 + .75 * r);
+				float down = (p.y - (base - high)) / high;   // 0 at the tip
+				float saw = .72 + .28 * fract(down * (7. + 4. * s));
+				float half_ = high * .19 * down * saw + .35;
+				inside = max(inside, step(0., down) * ramp(.7, -.7, abs(p.x - x) - half_));
+			}
+			return max(inside, ramp(-1., 1., p.y - base));
+		}
+
+		vec3 land(vec2 p) {
+			vec3 mist = mix(haze, glow, .30 * exp(-distance(p, sun) / 600.));
+			vec3 wood = vec3(.030, .050, .040) * (shade * 1.3 + glow * .9);
+			vec3 color = vec3(0);
+			float open = 1.;
+			// Rows of firs, from the near shore up the slopes.
+			for (int k = 0; k < 6; k++) {
+				float i = float(k), high = 44. - 6. * i;
+				float base = SHORE - 7. - 15. * i - (22. + 9. * i) * noise(vec2(p.x * .005 + i * 3.3, i)) - (34. - 3. * i) * (ramp(1000., 1650., p.x) + .8 * ramp(480., 0., p.x));
+				float solid = firs(p, base, high * .17, high, i * 11. + 2.);
+				float grain = .65 + .7 * noise(p * vec2(.9, .35) + i * 9.);
+				float air = .10 + .125 * i + .42 * ramp(base - high * .3, base + 16., p.y);
+				color += open * solid * mix(wood * grain, mist, min(air, .95));
+				open *= 1. - solid;
+				if (open < .01) return color;
+			}
+			vec4 far = mountains(p);
+			return color + open * (far.a > .5 ? far.rgb : sky(p));
+		}
+
+		vec3 lake(vec2 p) {
+			float depth = (p.y - SHORE) / (1000. - SHORE);
+			float ripple = fbm(vec2(p.x * .010 / (.16 + depth), 60. * log(.05 + depth))) - .5;
+			float fine = noise(vec2(p.x * .05 / (.12 + depth), 190. * log(.08 + depth))) - .5;
+			vec2 q = vec2(p.x + (ripple * 34. + fine * 10.) * (.15 + depth), SHORE - (p.y - SHORE) * 1.08 + (ripple * 46. + fine * 16.) * depth);
+			vec3 color = land(vec2(q.x, min(q.y, SHORE - 1.)));
+			color *= mix(.86, .58, depth);
+			color = mix(color, shade * vec3(.10, .22, .30), .30 * depth);
+			// The path of light below the sun.
+			float path = exp(-pow(abs(p.x - sun.x) / (30. + 150. * depth), 1.5)) * ramp(.10, .34, fine + ripple * .8);
+			color += glow * path * .55;
+			return mix(color, mix(haze, glow, .2), .42 * exp(-depth * 16.));
+		}
+
+		// The hill in front. The goat stands on its top.
+		float hill(float x) {
+			float over = max(0., x - 940.);
+			return 797. + 4. * sin(x * .012) + 92. * ramp(640., -300., x) * (.3 + noise(vec2(x * .006, 4.))) * .8 + over * over * .0016 + 5. * noise(vec2(x * .03, 6.)) * ramp(0., 60., over);
+		}
+		vec3 meadow(vec2 p, float top) {
+			// Rows of grass from the front to the back, higher in front.
+			for (int k = 0; k < 15; k++) {
+				float i = 14. - float(k), near = i / 14.;
+				float tall = mix(13., 62., near * near), wide = mix(1.9, 5.2, near);
+				float base = top + 3. + 250. * near * near * .9 + 12. * near * noise(vec2(p.x * .012, i));
+				if (p.y > base + 30. * near + 8. || p.y < base - tall * 1.35) continue;
+				float c = floor(p.x / wide);
+				for (int m = -4; m <= 4; m++) {
+					float id = c + float(m), r = hash(vec2(id, i * 7. + 1.)), s = hash(vec2(id, i * 7. + 3.));
+					float gust = noise(vec2(id * wide * .012, i * .6)) - .38;
+					float high = tall * (.45 + .85 * r), up = (base + 6. - p.y) / high;
+					if (up > 1.06) continue;
+					float x = (id + s) * wide + high * up * up * (gust * .75 + (s - .5) * .55);
+					float body = wide * .40 * (1. - up * up) + .12;
+					bool bloom = s > .955 && near > .1 && up > .72;
+					float petal = bloom ? length(vec2(p.x - x, (up - .97) * high) / vec2(1., .8)) - mix(1.5, 5., near) : 1.;
+					if (petal < 0.) {
+						vec3 kind = r > .66 ? vec3(.95, .93, .90) : r > .33 ? vec3(.95, .72, .16) : vec3(.52, .36, .82);
+						return kind * (shade * .75 + glow * .75) * mix(.62, 1., clamp(-petal, 0., 1.));
+					}
+					if (up > 1. || abs(p.x - x) > body) continue;
+					vec3 green = mix(vec3(.15, .25, .06), vec3(.42, .50, .14), r * .7 + .3 * noise(vec2(p.x * .01, i)));
+					float deep = ramp(-.1, 1., up);
+					// The light shines through the tips.
+					vec3 color = green * (shade * (.10 + .75 * deep) + glow * deep * deep * (.60 + 1.1 * s));
+					float under = length((p - vec2(765., 806.)) / vec2(175., 17.));
+					return mix(color * mix(1., .55, ramp(60., 240., p.y - top)), mix(haze, glow, .3), .07 * (1. - near)) * mix(.38, 1., ramp(.5, 1.2, under));
+				}
+			}
+			return p.y > top + 4. ? vec3(.02, .03, .012) * shade : vec3(-1);
+		}
+
+		void main() {
+			float scale = max(size.x / 1600., size.y / 1000.);
+			vec2 p = (vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) - size * .5) / scale + vec2(800, 500);
+			float top = hill(p.x);
+			vec3 color = p.y > top - 22. ? meadow(p, top) : vec3(-1);
+			if (color.x < 0.) color = p.y > SHORE ? lake(p) : land(p);
+			color = 1. - exp(-color * mix(1.9, 2.0, night));                       // film-like highlights
+			color = mix(color, color * color * (3. - 2. * color), .35) * 1.10;
+			vec2 v = gl_FragCoord.xy / size - .5;
+			color *= 1. - .42 * dot(v, v);
+			gl_FragColor = vec4(color + (hash(gl_FragCoord.xy * .071) - .5) / 128., 1.);   // the grain hides bands
+		}
+	</script>
+	<!-- The goat: drawn again only while it moves. -->
+	<script type="x-shader" id="body">
+		precision highp float;
+		uniform vec2 size, sun;
+		uniform vec3 glow, shade;
+		uniform float night, blink, ear, tail;
+
+		float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+		float noise(vec2 p) {
+			vec2 i = floor(p), f = fract(p);
+			f = f * f * (3. - 2. * f);
+			return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+		}
+		// Like `smoothstep`, which may not run from the larger to the smaller number.
+		float ramp(float from, float to, float x) { x = clamp((x - from) / (to - from), 0., 1.); return x * x * (3. - 2. * x); }
+		float noise3(vec3 p) { float z = floor(p.z), f = fract(p.z); f = f * f * (3. - 2. * f); return mix(noise(p.xy + z * 37.7), noise(p.xy + (z + 1.) * 37.7), f); }
+
+		// The goat: x to its nose, y up from its hooves, z to its left side.
+		float join(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+		float egg(vec3 p, vec3 r) { float k = length(p / r); return k * (k - 1.) / length(p / (r * r)); }
+		float limb(vec3 p, vec3 a, vec3 b, float ra, float rb) {
+			vec3 q = p - a, d = b - a;
+			float t = clamp(dot(q, d) / dot(d, d), 0., 1.);
+			return length(q - d * t) - mix(ra, rb, t);
+		}
+		vec2 spin(vec2 p, float a) { return vec2(cos(a) * p.x - sin(a) * p.y, sin(a) * p.x + cos(a) * p.y); }
+
+		float horns(vec3 p) {
+			p.z = abs(p.z);
+			vec2 q = p.xy - vec2(.60, 2.36);
+			float a = clamp(atan(q.y, q.x), .12, 2.15), part = (a - .12) / 2.03;
+			vec3 on = vec3(vec2(cos(a), sin(a)) * (.60 + .10 * part), .085 + .17 * part * part);
+			float thick = mix(.088, .016, pow(part, .8)) * (1. + .10 * pow(abs(sin(a * 17.)), 3.) * (1. - part));
+			return (length(vec3(q, p.z) - on) - thick) * .8;
+		}
+		float hooves(vec3 p) {
+			p.z = abs(p.z) - .19;
+			vec3 f = p - vec3(.69, .06, 0), h = p - vec3(-.80, .06, 0);
+			float d = min(egg(f, vec3(.105, .10, .085)), egg(h, vec3(.105, .10, .085)));
+			return max(d, -p.y);
+		}
+		float ears(vec3 p) {
+			p.z = abs(p.z);
+			vec3 q = p - vec3(1.06, 2.33, .17);
+			q.yz = spin(q.yz, .25 + ear * .5); q.xy = spin(q.xy, .35 - ear * .6);
+			q.xz = spin(q.xz, .85);
+			return egg(q - vec3(-.15, 0, 0), vec3(.19, .075, .030)) * .7;
+		}
+		// Everything with hair. `hair` is how long it is there.
+		float coat(vec3 p, out float hair) {
+			vec3 m = vec3(p.xy, abs(p.z));
+			float d = egg(p - vec3(-.02, 1.36, 0), vec3(1.02, .47, .40));
+			d = join(d, egg(p - vec3(.60, 1.42, 0), vec3(.46, .56, .37)), .25);
+			d = join(d, egg(p - vec3(-.70, 1.40, 0), vec3(.44, .47, .37)), .25);
+			d = join(d, limb(p, vec3(.72, 1.62, 0), vec3(1.14, 2.18, 0), .36, .205), .22);
+			hair = .10;
+			// Legs
+			float legs = limb(m, vec3(.66, 1.22, .18), vec3(.72, .66, .19), .20, .088);
+			legs = join(legs, limb(m, vec3(.72, .66, .19), vec3(.68, .12, .19), .084, .066), .06);
+			float hind = limb(m, vec3(-.72, 1.30, .17), vec3(-.66, .92, .19), .28, .15);
+			hind = join(hind, limb(m, vec3(-.66, .92, .19), vec3(-.90, .58, .19), .14, .080), .09);
+			hind = join(hind, limb(m, vec3(-.90, .58, .19), vec3(-.81, .12, .19), .078, .066), .05);
+			legs = min(legs, hind);
+			float low = ramp(.95, .45, p.y);
+			hair = mix(hair, .030, low);
+			d = join(d, legs, .14);
+			// Head
+			float head = limb(p, vec3(1.18, 2.28, 0), vec3(1.40, 2.16, 0), .195, .150);
+			head = join(head, limb(p, vec3(1.40, 2.15, 0), vec3(1.63, 2.00, 0), .135, .092), .10);
+			head = join(head, egg(m - vec3(1.30, 2.34, .10), vec3(.12, .06, .07)), .06);
+			hair = mix(hair, .016, ramp(.14, -.02, head));
+			d = join(d, head, .12);
+			float e = ears(p);
+			hair *= ramp(.0, .10, e);
+			d = min(d, e);
+			// Beard and tail
+			float beard = limb(p, vec3(1.47, 1.96, 0), vec3(1.40, 1.60, 0), .075, .016);
+			hair = mix(hair, .045, ramp(.08, .0, beard));
+			d = join(d, beard, .07);
+			vec3 t = p - vec3(-1.10, 1.62, 0);
+			t.xz = spin(t.xz, tail);
+			d = join(d, limb(t, vec3(.05, 0, 0), vec3(-.17, .16, 0), .11, .05), .08);
+			return d;
+		}
+		// Locks that hang down: long and thin, each with a tip.
+		float locks(vec3 p) {
+			float bend = noise3(p * vec3(2.6, 2., 2.6)) * .9;
+			vec3 q = vec3(p.x + bend * .25 + p.y * .12, p.y, p.z);
+			return .48 * noise3(q * vec3(11., 2.1, 11.)) + .32 * noise3(q * vec3(29., 4.3, 29.) + 9.) + .20 * noise3(q * vec3(71., 8.1, 71.) + 5.);
+		}
+		float world(vec3 p) {
+			float hair, d = coat(p, hair);
+			if (d < .13) d -= hair * (locks(p) - .35);
+			d = min(d, horns(p));
+			return min(d, hooves(p));
+		}
+		// A loop, because a graphics card copies `world` to each place that calls it, and then takes seconds to start.
+		vec3 normal(vec3 p, float e) {
+			vec3 sum = vec3(0);
+			for (int i = 0; i < 4; i++) {
+				vec3 k = i == 0 ? vec3(1, -1, -1) : i == 1 ? vec3(-1, -1, 1) : i == 2 ? vec3(-1, 1, -1) : vec3(1);
+				sum += k * world(p + k * e);
+			}
+			return normalize(sum);
+		}
+
+		const float TURN = .42;
+		void main() {
+			vec2 p = vec2(-1.75, -.12) + gl_FragCoord.xy / size * vec2(3.70, 3.35);
+			float pixel = 3.35 / size.y;
+			// The eye looks at it a little from the front.
+			vec3 from = vec3(p.x, p.y, 4.), ray = normalize(vec3(0, -.05, -1));
+			from.y += .2;
+			from.xz = spin(from.xz, TURN); ray.xz = spin(ray.xz, TURN);
+			float far = 2.2, near = 9.;
+			bool hit = false;
+			for (int i = 0; i < 130; i++) {
+				float d = world(from + ray * far);
+				near = min(near, d);
+				if (d < .0012) { hit = true; break; }
+				far += d * .5;
+				if (far > 6.5) break;
+			}
+			float solid = hit ? 1. : ramp(pixel * 1.2, 0., near);
+			if (solid <= 0.) { gl_FragColor = vec4(0); return; }
+			vec3 at = from + ray * min(far, 6.);
+			vec3 n, round_;
+			for (int i = 0; i < 2; i++) {
+				vec3 found = normal(at, i == 0 ? .004 : .05);
+				if (i == 0) n = found; else round_ = found;
+			}
+			vec3 to = normalize(vec3((sun.x - 800.) / 640., .35 + max(0., 668. - sun.y) / 560., .55));
+			to.xz = spin(to.xz, TURN);
+
+			float hair, body = coat(at, hair), horn = horns(at), hoof = hooves(at);
+			bool isHorn = horn < body - .03 && horn < hoof, isHoof = hoof < body - .012 && hoof < horn;
+			float lock = locks(at);
+			// Warm white, darker where the hair is deep, and on the legs and the muzzle.
+			vec3 base = mix(vec3(.50, .44, .38), vec3(.95, .91, .85), ramp(.20, .70, lock));
+			base = mix(base, vec3(.90, .86, .80), .35);
+			base *= mix(vec3(1), vec3(.74, .66, .58), ramp(.75, .1, at.y));
+			base = mix(base, vec3(.42, .34, .31), ramp(.10, .03, distance(at.xy, vec2(1.70, 1.99))));
+			// Single hairs, too thin for the shape.
+			vec3 thin = vec3(at.x + at.y * .12 + .25 * noise(at.xy * 3.), at.y, at.z);
+			base *= .80 + .40 * noise3(thin * vec3(150., 11., 150.));
+			if (isHorn) { vec2 q = at.xy - vec2(.60, 2.36); float a = atan(q.y, q.x); base = mix(vec3(.20, .15, .11), vec3(.42, .34, .25), .5 + .5 * sin(a * 34.)) * (.75 + .5 * noise(at.xy * vec2(40., 12.))); }
+			if (isHoof) base = vec3(.07, .06, .055);
+
+			float shadow = 1., t = .05;
+			for (int i = 0; i < 40; i++) {
+				float d = world(at + n * .01 + to * t);
+				shadow = min(shadow, 9. * d / t);
+				t += clamp(d * .8, .02, .14);
+				if (shadow < .02 || t > 2.6) break;
+			}
+			shadow = clamp(shadow, 0., 1.);
+			float open = clamp(.35 + 1.7 * world(at + round_ * .22) / .22 * .5, 0., 1.);
+			vec3 mixed = normalize(mix(round_, n, isHorn || isHoof ? 1. : .62));
+			float light = max(0., (dot(mixed, to) + .18) / 1.18) * shadow;
+			float up = .5 + .5 * mixed.y;
+			vec3 color = base * (shade * mix(.34, .95, up) * open + glow * light * mix(.92, 1.1, night) + glow * vec3(.32, .36, .18) * .20 * (1. - up) * open);
+			// Light that comes through the hair at the edge.
+			float edge = pow(1. - clamp(dot(round_, -ray), 0., 1.), 3.);
+			if (!isHoof) color += glow * edge * (.20 + .55 * max(0., dot(round_, to))) * open * (isHorn ? .3 : 1.);
+
+			// Eyes, nostril and mouth
+			vec3 m = vec3(at.xy, abs(at.z));
+			float eye = distance(m.xy, vec2(1.335, 2.262));
+			{
+				float ball = ramp(.040, .033, length((m.xy - vec2(1.335, 2.262)) * vec2(1., 1.1)));
+				float lid = ramp(.0, .010, (m.y - 2.262) - mix(.05, -.05, blink));
+				float rim = ramp(.062, .040, length((m.xy - vec2(1.335, 2.262)) * vec2(.9, 1.2)));
+				vec3 look = vec3(.018, .013, .010) + vec3(.16, .09, .03) * ramp(.02, .038, eye);
+				look += vec3(1.1) * ramp(.013, .007, distance(m.xy, vec2(1.348, 2.276)));
+				color = mix(color, color * .42, rim);
+				color = mix(color, look, ball * (1. - lid));
+				color = mix(color, color * .25, blink * ramp(.010, .003, abs(m.y - 2.245 - 6. * (m.x - 1.335) * (m.x - 1.335))) * ramp(.055, .045, abs(m.x - 1.335)));
+				color *= 1. - .75 * ramp(.022, .010, length((m.xy - vec2(1.690, 2.020)) * vec2(1., 1.6)));
+				float along = m.x - 1.56, mouth = m.y - (1.925 + .5 * along * along + .22 * along);
+				color *= 1. - .6 * ramp(.011, .003, abs(mouth)) * ramp(1.50, 1.54, m.x) * step(m.z, .16);
+			}
+			color *= mix(1., .9, night);
+			color = 1. - exp(-color * mix(1.9, 2.0, night));
+			color = mix(color, color * color * (3. - 2. * color), .35) * 1.10;
+			// It stands in the grass.
+			solid *= ramp(-.01, .01, p.y - .02 - .13 * pow(noise(vec2(p.x * 26., 2.)), 2.));
+			gl_FragColor = vec4(min(color, 1.) * solid, solid);
+		}
+	</script>
+	<script>
+		const goat = document.querySelector('#goat');
+		const says = document.querySelector('#says');
+		const calm = matchMedia('(prefers-reduced-motion: reduce)');
+		const lines = {
+			dawn: ['Good morning. The lake is still quiet.', 'Up early? Me too.'],
+			day: ['Nice view from up here.', 'Have you had some water?', 'I ate a cable once. Never again.'],
+			dusk: ['Look at that sky.', 'Time to finish something small.'],
+			night: ['Zzz… oh. Hello.', 'Go to bed. I was in mine.'],
+		};
+		// The colors of the sky and the light at some hours. Between them they blend.
+		const names = ['zenith', 'horizon', 'glow', 'haze', 'shade'];
+		const colors = [
+			[0, '#0a1433', '#27406e', '#8fa6d8', '#2c4470', '#3a4f86'],
+			[4.6, '#101c48', '#4a5a94', '#a3a6d8', '#4a5688', '#465a92'],
+			[6.3, '#34508c', '#f0a98c', '#ffb27a', '#c79ba6', '#7f83b4'],
+			[9, '#2f72b8', '#bcdcf0', '#fff0d2', '#b4cfe4', '#8fb2d8'],
+			[16, '#2f6cb0', '#c6dcea', '#ffe9c4', '#b8cde0', '#8fb0d6'],
+			[19.2, '#3a3f86', '#ff9a62', '#ff9148', '#c98a90', '#7f78b0'],
+			[21, '#131c4c', '#5a5590', '#a59ad0', '#4f5288', '#485890'],
+			[24, '#0a1433', '#27406e', '#8fa6d8', '#2c4470', '#3a4f86'],
+		];
+		const linear = color => [1, 3, 5].map(i => (Number.parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2);
+		// `index.html?hour=22` shows another time, to try it out.
+		const asked = Number.parseFloat(new URLSearchParams(location.search).get('hour'));
+
+		const lightAt = hour => {
+			// The sun has the sky from 5 to 21, the moon the rest. Both rise on the left.
+			const way = hour >= 5 && hour < 21 ? (hour - 5) / 16 : ((hour + 3) % 24) / 8;
+			const next = colors.findIndex(([at]) => at > hour);
+			const [from, to] = [colors[next - 1], colors[next]];
+			const part = (hour - from[0]) / (to[0] - from[0]);
+			const light = {
+				sun: [150 + 1300 * way, 760 - 620 * Math.sin(Math.PI * way)],
+				// 0 by day, 1 at night, and in between while the sun is below the mountains.
+				night: [Math.max(0, Math.min(1, hour < 12 ? (6.3 - hour) / 1.7 : (hour - 19.2) / 1.8))],
+			};
+			names.forEach((name, i) => {
+				const end = linear(to[i + 1]);
+				light[name] = linear(from[i + 1]).map((value, k) => value + (end[k] - value) * part);
+			});
+			return light;
+		};
+
+		// A function that fills the canvas with a picture, in strips: one long job would hold up everything else on a slow graphics card.
+		const painter = (canvas, source, {sharp, strips}) => {
+			// The buffer stays after drawing: WebKit may show the page again without asking for a new picture.
+			const gl = canvas.getContext('webgl', {preserveDrawingBuffer: true});
+			let program;
+			let last = {};
+			let job;
+			const prepare = () => {
+				program = gl.createProgram();
+				for (const [type, text] of [[gl.VERTEX_SHADER, 'attribute vec2 at; void main() { gl_Position = vec4(at, 0, 1); }'], [gl.FRAGMENT_SHADER, source]]) {
+					const shader = gl.createShader(type);
+					gl.shaderSource(shader, text);
+					gl.compileShader(shader);
+					gl.attachShader(program, shader);
+				}
+				gl.linkProgram(program);
+				gl.useProgram(program);
+				gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+				// One triangle that covers the canvas.
+				gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+				gl.enableVertexAttribArray(0);
+				gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+				gl.enable(gl.SCISSOR_TEST);
+			};
+			const paint = values => {
+				last = {...last, ...values};
+				if (!gl || gl.isContextLost()) {
+					return;
+				}
+				clearTimeout(job);
+				const scale = Math.min(devicePixelRatio * sharp, 3840 / canvas.clientWidth);
+				const width = Math.round(canvas.clientWidth * scale);
+				const height = Math.round(canvas.clientHeight * scale);
+				if (canvas.width !== width || canvas.height !== height) {
+					canvas.width = width;
+					canvas.height = height;
+					gl.viewport(0, 0, width, height);
+				}
+				for (const [name, value] of Object.entries({...last, size: [width, height]})) {
+					gl[`uniform${value.length}fv`](gl.getUniformLocation(program, name), value);
+				}
+				// While windows cover the page, timers rest and nobody waits: all at once.
+				const count = document.hidden ? 1 : strips;
+				const strip = i => {
+					const from = Math.floor(height * i / count);
+					gl.scissor(0, from, width, Math.floor(height * (i + 1) / count) - from);
+					gl.drawArrays(gl.TRIANGLES, 0, 3);
+					if (i + 1 < count) {
+						job = setTimeout(strip, 10, i + 1);
+					} else {
+						canvas.classList.add('ready');
+					}
+				};
+				if (!document.hidden && (count > 1 || !canvas.classList.contains('ready'))) {
+					// The first picture can take a while. The colors behind show until then.
+					job = setTimeout(strip, 30, 0);
+				} else {
+					strip(0);
+				}
+			};
+			if (gl) {
+				prepare();
+				// The system takes the picture away, for example when the graphics card changes.
+				canvas.addEventListener('webglcontextlost', event => event.preventDefault());
+				canvas.addEventListener('webglcontextrestored', () => {
+					prepare();
+					paint();
+				});
+			}
+			// In milliseconds for a picture, to tell a processor that draws from a graphics card. It would be busy all day with something that moves.
+			paint.isSlowerThan = limit => Boolean(gl) && Math.min(...[1, 2, 3].map(() => {
+				const start = performance.now();
+				paint();
+				// Waits for the picture.
+				gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+				return performance.now() - start;
+			})) > limit;
+			return paint;
+		};
+		const paintLand = painter(document.querySelector('#land'), document.querySelector('#landscape').textContent, {sharp: 1, strips: 12});
+		// Drawn larger than it shows, which smooths the edges.
+		const paintGoat = painter(goat.firstChild, document.querySelector('#body').textContent, {sharp: 1.5, strips: 1});
+
+		let drawn;
+		const follow = () => {
+			const now = new Date();
+			drawn = now.getTime();
+			const hour = Number.isFinite(asked) ? (asked % 24 + 24) % 24 : now.getHours() + now.getMinutes() / 60;
+			const phase = hour < 5 || hour >= 21 ? 'night' : hour < 8 ? 'dawn' : hour < 17 ? 'day' : 'dusk';
+			document.body.dataset.phase = phase;
+			goat.setAttribute('aria-label', phase === 'night' ? 'Goat, asleep' : 'Goat');
+			const light = lightAt(hour);
+			paintLand(light);
+			paintGoat({...light, blink: [phase === 'night' ? 1 : 0], ear: [0], tail: [0]});
+		};
+
+		// How far each part is from rest, for `part` from 0 to 1 of the move.
+		const moves = {
+			blink: [220, part => ({blink: [Math.sin(Math.PI * part)]})],
+			flick: [500, part => ({ear: [Math.sin(Math.PI * part) ** 2]})],
+			wag: [900, part => ({tail: [.7 * Math.sin(6 * Math.PI * part)]})],
+		};
+		const move = name => {
+			const [length, pose] = moves[name];
+			const start = performance.now();
+			const step = () => {
+				const part = Math.min(1, (performance.now() - start) / length);
+				paintGoat(pose(part));
+				if (part < 1) {
+					setTimeout(() => requestAnimationFrame(step), 30);
+				}
+			};
+			step();
+		};
+		const act = name => {
+			document.body.classList.add(name);
+		};
+		document.addEventListener('animationend', event => {
+			document.body.classList.remove(event.animationName);
+		});
+
+		const idle = () => {
+			if (!document.hidden && !calm.matches && !document.body.classList.contains('still')) {
+				const asleep = document.body.dataset.phase === 'night';
+				const name = (asleep ? ['snore', 'snore', 'flick'] : ['blink', 'blink', 'flick', 'wag'])[Math.floor(Math.random() * (asleep ? 3 : 4))];
+				if (name === 'snore') {
+					act(name);
+				} else {
+					move(name);
+				}
+			}
+			setTimeout(idle, 3000 + Math.random() * 4000);
+		};
+
+		let quiet;
+		goat.addEventListener('click', () => {
+			const choices = lines[document.body.dataset.phase].filter(line => line !== says.textContent);
+			says.textContent = choices[Math.floor(Math.random() * choices.length)];
+			act('hop');
+			clearTimeout(quiet);
+			quiet = setTimeout(() => {
+				says.textContent = '';
+			}, 6000);
+		});
+		// A held key would click again and again.
+		goat.addEventListener('keydown', event => {
+			if (event.repeat) {
+				event.preventDefault();
+			}
+		});
+
+		follow();
+		setInterval(follow, 300_000);
+		// Timers may rest while windows cover the page.
+		document.addEventListener('visibilitychange', () => {
+			if (Date.now() - drawn > 300_000) {
+				follow();
+			}
+		});
+		addEventListener('resize', () => {
+			paintLand();
+			paintGoat();
+		});
+		// Once the first pictures are done, or they would count too.
+		setTimeout(() => {
+			if (paintGoat.isSlowerThan(200)) {
+				document.body.classList.add('still');
+			}
+			idle();
+		}, 1000);
+	</script>
+</body>
+</html>
