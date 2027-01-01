@@ -166,10 +166,17 @@ fn config_path(app: &AppHandle) -> tauri::Result<PathBuf> {
 fn first_site(data: &Path) -> io::Result<Site> {
     let folder = data.join("goat");
     fs::create_dir_all(&folder)?;
-    match File::create_new(folder.join("index.html")) {
-        Ok(mut page) => page.write_all(include_bytes!("../../examples/goat/index.html"))?,
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(e),
+    let page = folder.join("index.html");
+    if !page.exists() {
+        let mut html = include_str!("../../examples/goat/index.html").to_string();
+        // WebKit on the Mac does not always tell a page the language of the system.
+        if language::is_japanese() {
+            html = html.replacen(r#"<html lang="en">"#, r#"<html lang="ja">"#, 1);
+        }
+        // Not in place: on a full disk half a page would stay there for good.
+        let unfinished = folder.join("index.html.tmp");
+        fs::write(&unfinished, html)?;
+        fs::rename(unfinished, &page)?;
     }
     let url = Url::from_directory_path(&folder).map_err(|()| io::ErrorKind::InvalidInput)?;
     Ok(Site {
@@ -241,17 +248,25 @@ fn main() {
 
             let path = config_path(app.handle())?;
             let is_first_start = !path.exists();
-            let (mut config, problem) = Config::load(&path);
-            if is_first_start && problem.is_none() {
+            // Somebody who says what to show needs neither the goat nor the settings.
+            let is_adding = matches!(first, Some(Cmd::Add(_)));
+            let (mut config, mut problem) = Config::load(&path);
+            if is_first_start && problem.is_none() && !is_adding {
                 let saved = first_site(&app.path().app_local_data_dir()?).and_then(|site| {
                     config.sites.push(site);
-                    // At once: who keeps the goat changes nothing, and then nothing else saves.
+                    // The engine only saves changes. Without a file, each start would be the first.
                     config.save(&path)
                 });
-                if let Err(e) = saved {
-                    log(format_args!("cannot keep the first wallpaper: {e}"));
-                }
-                // A wallpaper alone would not tell where to go from here.
+                problem = saved.err().map(|e| config::Problem {
+                    text: language::text!(
+                        "cannot keep the first wallpaper: {e}",
+                        "最初の壁紙を保存できません: {e}"
+                    ),
+                    blocks_saving: false,
+                });
+            }
+            // A wallpaper alone would not tell where to go from here.
+            if (is_first_start || config.sites.is_empty()) && !is_adding {
                 sender.send(Cmd::Settings)?;
             }
             let shared: Shared = Arc::new(Mutex::new(config));

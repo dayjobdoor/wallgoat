@@ -537,9 +537,6 @@ impl Engine {
         update::watch(self.app.clone());
         self.follow_schedule();
         let _ = self.report(|e| e.change(e.config.clone(), true));
-        if self.config.sites.is_empty() {
-            let _ = self.report(|e| e.open_settings());
-        }
         if let Some(problem) = problem {
             let _ = self.report(|_| Err(problem.text));
         }
