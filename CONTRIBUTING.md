@@ -26,7 +26,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-`src-tauri/src/inject.js` changes the pages, `ui/` is the settings window and `examples/` has pages to start from. After a change to one of them, in `tests/`:
+`src-tauri/src/inject.js` changes the pages, `ui/` is the settings window and `examples/` has the goat of the first start. After a change to one of them, in `tests/`:
 
 ```console
 npm ci

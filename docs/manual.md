@@ -31,8 +31,6 @@ The goat of the first start is such a page, and a copy of your own to change. In
 - macOS: `~/Library/Application Support`
 - Windows: `%LOCALAPPDATA%`
 
-Another one is the [aurora clock](../examples/aurora/index.html).
-
 A website can offer a wallpaper with a link. Wallgoat shows it in the settings, and only saving adds it. The AppImage does not register these links, the other packages do.
 
 ```html
