@@ -11,22 +11,65 @@ Any website, local page, image or video as your desktop wallpaper, on macOS, Win
 
 ## Install
 
-Download the file for your system from the [newest release](https://github.com/dayjobdoor/wallgoat/releases/latest):
+| System | Needs |
+| --- | --- |
+| [macOS](#macos), Apple silicon or Intel | macOS 13.3 |
+| [Windows](#windows), x64 or ARM | Windows 10 22H2 or 11 |
+| [Linux](#linux), x64 or ARM | Debian 13, Ubuntu 24.04, Fedora, or another with glibc 2.39 |
 
-| System | Needs | File |
+Afterwards, Wallgoat [updates itself](docs/manual.md#updates) when you choose so in its menu.
+
+### macOS
+
+The quickest way, in the Terminal. It puts Wallgoat into your applications, and there is no warning at the start:
+
+```console
+curl -fsSL https://raw.githubusercontent.com/dayjobdoor/wallgoat/main/install.sh | sh
+```
+
+With [Homebrew](https://brew.sh):
+
+```console
+brew install --cask dayjobdoor/tap/wallgoat
+```
+
+Or by hand: open [wallgoat-macos-universal.dmg](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-macos-universal.dmg) and drag Wallgoat onto **Applications**.
+
+**"Apple could not verify…"** appears at the first start after Homebrew or the download by hand, because Wallgoat has no paid Apple certificate. The file is not broken:
+
+1. Choose **Done**, not **Move to Trash**.
+2. Open **System Settings › Privacy & Security** and scroll down.
+3. Next to Wallgoat, choose **Open Anyway** and confirm.
+
+### Windows
+
+Download [for x64](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-windows-x64.exe), which most computers have, or [for ARM](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-windows-arm64.exe), and open the file.
+
+**"Windows protected your PC"** appears because Wallgoat has no paid certificate. Choose **More info**, then **Run anyway**. Smart App Control, where it is on, blocks the installer.
+
+Or in PowerShell, for x64 (on ARM, write `arm64` instead):
+
+```powershell
+irm https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-windows-x64.exe -OutFile $env:TEMP\wallgoat.exe; & $env:TEMP\wallgoat.exe
+```
+
+### Linux
+
+This takes the package that fits your system, and asks for your password where that needs it:
+
+```console
+curl -fsSL https://raw.githubusercontent.com/dayjobdoor/wallgoat/main/install.sh | sh
+```
+
+Or download it yourself and install it, for example with `sudo apt install ./wallgoat-linux-x64.deb`:
+
+| System | x64 | ARM |
 | --- | --- | --- |
-| macOS, Apple silicon and Intel | macOS 13.3 | `wallgoat-macos-universal.dmg` |
-| Windows, x64 or ARM | Windows 10 22H2 or 11 | `wallgoat-windows-x64.exe`, `wallgoat-windows-arm64.exe` |
-| Debian, Ubuntu | Debian 13 or Ubuntu 24.04 | `wallgoat-linux-x64.deb`, `wallgoat-linux-arm64.deb` |
-| Fedora | glibc 2.39 | `wallgoat-linux-x64.rpm`, `wallgoat-linux-arm64.rpm` |
-| Other Linux | glibc 2.39 | `wallgoat-linux-x64.AppImage`, `wallgoat-linux-arm64.AppImage` |
+| Debian, Ubuntu | [deb](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-linux-x64.deb) | [deb](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-linux-arm64.deb) |
+| Fedora | [rpm](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-linux-x64.rpm) | [rpm](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-linux-arm64.rpm) |
+| Other | [AppImage](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-linux-x64.AppImage) | [AppImage](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-linux-arm64.AppImage) |
 
-Take the `deb` or `rpm` where you can. The AppImage brings its own browser engine, so it is much larger, and only an update of Wallgoat updates that engine.
-
-The files are not signed with a paid certificate yet, so the first start shows a warning:
-
-- macOS: says that Apple could not verify that Wallgoat is free of malware. Choose **Done**, not the trash. Then open **System Settings › Privacy & Security**, scroll down, and choose **Open Anyway** next to Wallgoat. Only the first start needs this.
-- Windows: SmartScreen says "Windows protected your PC". Choose **More info**, then **Run anyway**. Smart App Control, where it is on, blocks the installer.
+Take the `deb` or `rpm` where you can. The AppImage brings its own browser engine, so it is much larger, and only an update of Wallgoat updates that engine. Before its first start, allow it to run with `chmod +x`.
 
 ## Start
 

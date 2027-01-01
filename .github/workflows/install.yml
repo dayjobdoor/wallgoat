@@ -1,0 +1,80 @@
+name: Install
+# Each way to install that the README names, with the published files on a fresh computer.
+on:
+  push:
+    branches: [main]
+    paths: [install.sh, .github/workflows/install.yml]
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  curl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: sh < install.sh
+      # Again, over the first one.
+      - run: sh < install.sh
+      - if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict /Applications/Wallgoat.app
+          # Without this mark, macOS starts it without a warning.
+          ! xattr -p com.apple.quarantine /Applications/Wallgoat.app
+          open /Applications/Wallgoat.app
+          sleep 10
+          pgrep -x wallgoat
+          /Applications/Wallgoat.app/Contents/MacOS/wallgoat quit
+      - if: runner.os == 'Linux'
+        run: |
+          command -v wallgoat
+          dpkg -s wallgoat | grep '^Version'
+
+  fedora:
+    runs-on: ubuntu-24.04
+    container: fedora:43
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: sh < install.sh
+      - run: rpm -q wallgoat && command -v wallgoat
+
+  brew:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - run: brew install --cask dayjobdoor/tap/wallgoat
+      - run: |
+          codesign --verify --deep --strict /Applications/Wallgoat.app
+          brew uninstall --cask --zap wallgoat
+          test ! -e /Applications/Wallgoat.app
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - run: |
+          irm https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-windows-${{ matrix.arch }}.exe -OutFile $env:TEMP\wallgoat.exe
+          Start-Process $env:TEMP\wallgoat.exe /S -Wait
+          $app = "$env:LOCALAPPDATA\Wallgoat\wallgoat.exe"
+          if (-not (Test-Path $app)) { throw "not installed" }
+          Start-Process $app
+          Start-Sleep 15
+          if (-not (Get-Process wallgoat -ErrorAction SilentlyContinue)) { throw "does not run" }
+          Start-Process $app quit -Wait

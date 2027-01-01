@@ -52,4 +52,5 @@ git tag v0.1.0 && git push origin v0.1.0
 
 - **Licences.** Every package contains `THIRD-PARTY-LICENSES.txt`, which CI collects from the crates. CI fails on a licence that is not in `src-tauri/about.toml`; add one there only if the MIT licence of Wallgoat allows it.
 - **Signature.** `release.yml` signs the updates with the secret `TAURI_SIGNING_PRIVATE_KEY`, which belongs to `pubkey` in `tauri.conf.json`. The key has no password. Keep a copy of it in a safe place: without it, no installed Wallgoat accepts an update any more.
+- **Ways to install.** `install.sh` and the [Homebrew tap](https://github.com/dayjobdoor/homebrew-tap) always take the newest release, so they need no change. `install.yml` tries each of them.
 - **Public repository.** The updater needs one, because it asks without an account.
