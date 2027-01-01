@@ -407,6 +407,7 @@
 			if (solid <= 0.) { gl_FragColor = vec4(0); return; }
 			vec3 at = from + ray * min(far, 6.);
 			vec3 n, round_;
+			// A loop, because the compiler copies `normal` and the whole goat to each place that calls it.
 			for (int i = 0; i < 2; i++) {
 				vec3 found = normal(at, i == 0 ? .004 : .05);
 				if (i == 0) n = found; else round_ = found;
@@ -473,7 +474,16 @@
 		const goat = document.querySelector('#goat');
 		const says = document.querySelector('#says');
 		const calm = matchMedia('(prefers-reduced-motion: reduce)');
-		const lines = {
+		// Wallgoat writes the language of the system into `lang`.
+		const isJapanese = document.documentElement.lang === 'ja' || navigator.language.startsWith('ja');
+		document.documentElement.lang = isJapanese ? 'ja' : 'en';
+		const [awake, asleep] = isJapanese ? ['ヤギ', 'ヤギ（睡眠中）'] : ['Goat', 'Goat, asleep'];
+		const lines = isJapanese ? {
+			dawn: ['おはよう。湖はまだ静かだよ。', '早起きだね。ぼくも。'],
+			day: ['ここは眺めがいいよ。', '水、飲んだ？', '前にケーブルを食べたことがある。もう食べない。'],
+			dusk: ['ほら、空がきれい。', '小さいことをひとつ片付けるのにいい時間だね。'],
+			night: ['すぅ……あ、こんばんは。', 'もう寝よう。ぼくは寝てたよ。'],
+		} : {
 			dawn: ['Good morning. The lake is still quiet.', 'Up early? Me too.'],
 			day: ['Nice view from up here.', 'Have you had some water?', 'I ate a cable once. Never again.'],
 			dusk: ['Look at that sky.', 'Time to finish something small.'],
@@ -590,11 +600,14 @@
 				gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
 				return performance.now() - start;
 			})) > limit;
+			paint.works = Boolean(gl);
 			return paint;
 		};
 		const paintLand = painter(document.querySelector('#land'), document.querySelector('#landscape').textContent, {sharp: 1, strips: 12});
 		// Drawn larger than it shows, which smooths the edges.
 		const paintGoat = painter(goat.firstChild, document.querySelector('#body').textContent, {sharp: 1.5, strips: 1});
+		// Without WebGL nobody would be there to sleep or to answer.
+		goat.hidden = document.querySelector('#zzz').hidden = !paintGoat.works;
 
 		let drawn;
 		const follow = () => {
@@ -603,7 +616,7 @@
 			const hour = Number.isFinite(asked) ? (asked % 24 + 24) % 24 : now.getHours() + now.getMinutes() / 60;
 			const phase = hour < 5 || hour >= 21 ? 'night' : hour < 8 ? 'dawn' : hour < 17 ? 'day' : 'dusk';
 			document.body.dataset.phase = phase;
-			goat.setAttribute('aria-label', phase === 'night' ? 'Goat, asleep' : 'Goat');
+			goat.setAttribute('aria-label', phase === 'night' ? asleep : awake);
 			const light = lightAt(hour);
 			paintLand(light);
 			paintGoat({...light, blink: [phase === 'night' ? 1 : 0], ear: [0], tail: [0]});
@@ -634,10 +647,17 @@
 			document.body.classList.remove(event.animationName);
 		});
 
+		const followIfOld = () => {
+			if (Math.abs(Date.now() - drawn) > 300_000) {
+				follow();
+			}
+		};
 		const idle = () => {
+			// Here and not in a timer of five minutes, which would stand still while the computer sleeps.
+			followIfOld();
 			if (!document.hidden && !calm.matches && !document.body.classList.contains('still')) {
-				const asleep = document.body.dataset.phase === 'night';
-				const name = (asleep ? ['snore', 'snore', 'flick'] : ['blink', 'blink', 'flick', 'wag'])[Math.floor(Math.random() * (asleep ? 3 : 4))];
+				const names = document.body.dataset.phase === 'night' ? ['snore', 'snore', 'flick'] : ['blink', 'blink', 'flick', 'wag'];
+				const name = names[Math.floor(Math.random() * names.length)];
 				if (name === 'snore') {
 					act(name);
 				} else {
@@ -651,7 +671,10 @@
 		goat.addEventListener('click', () => {
 			const choices = lines[document.body.dataset.phase].filter(line => line !== says.textContent);
 			says.textContent = choices[Math.floor(Math.random() * choices.length)];
-			act('hop');
+			// Otherwise it would hop later, once the system allows motion again.
+			if (!calm.matches) {
+				act('hop');
+			}
 			clearTimeout(quiet);
 			quiet = setTimeout(() => {
 				says.textContent = '';
@@ -664,23 +687,25 @@
 			}
 		});
 
-		follow();
-		setInterval(follow, 300_000);
-		// Timers may rest while windows cover the page.
-		document.addEventListener('visibilitychange', () => {
-			if (Date.now() - drawn > 300_000) {
-				follow();
+		// A computer that is only busy, as after the login, gets another chance, less and less often.
+		const measure = wait => {
+			const isSlow = paintGoat.isSlowerThan(200);
+			document.body.classList.toggle('still', isSlow);
+			if (isSlow) {
+				setTimeout(measure, wait, Math.min(wait * 2, 3_600_000));
 			}
-		});
+		};
+
+		follow();
+		// Timers may rest while windows cover the page.
+		document.addEventListener('visibilitychange', followIfOld);
 		addEventListener('resize', () => {
 			paintLand();
 			paintGoat();
 		});
 		// Once the first pictures are done, or they would count too.
 		setTimeout(() => {
-			if (paintGoat.isSlowerThan(200)) {
-				document.body.classList.add('still');
-			}
+			measure(30_000);
 			idle();
 		}, 1000);
 	</script>

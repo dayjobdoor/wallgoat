@@ -3,8 +3,15 @@ import {expect, test} from '@playwright/test';
 const open = (page, hour) => page.goto(new URL(`../examples/goat/index.html?hour=${hour}`, import.meta.url).href);
 
 // Without a graphics card the pictures take all of the processor, and nothing here looks at them.
+// So this takes every call and only counts the pictures.
 test.beforeEach(({page}) => page.addInitScript(() => {
-	HTMLCanvasElement.prototype.getContext = () => null;
+	window.pictures = 0;
+	const calls = {
+		drawArrays() {
+			window.pictures++;
+		},
+	};
+	HTMLCanvasElement.prototype.getContext = () => new Proxy(calls, {get: (target, name) => target[name] ?? (() => null)});
 }));
 
 // The goat falls silent after some seconds, which on a slow computer may be before the test has looked.
@@ -25,6 +32,54 @@ test('the goat of the example takes any hour', async ({page}) => {
 		await open(page, hour);
 		await expect(page.getByRole('button')).toHaveAccessibleName(name);
 	}
+});
+
+test.describe('in Japanese', () => {
+	test.use({locale: 'ja-JP'});
+	test('the goat of the example speaks the language of the system', async ({page}) => {
+		await open(page, 12);
+		await page.getByRole('button', {name: 'ヤギ'}).click();
+		await expect(page.getByRole('status')).toHaveText(/[ぁ-ん]/);
+	});
+});
+
+test('the goat of the example is not there without WebGL', async ({page}) => {
+	await page.addInitScript(() => {
+		HTMLCanvasElement.prototype.getContext = () => null;
+	});
+	await page.emulateMedia({reducedMotion: 'reduce'});
+	await open(page, 23);
+	await expect(page.locator('#goat')).toBeHidden();
+	await expect(page.locator('#zzz')).toBeHidden();
+});
+
+test('the goat of the example moves again once a busy computer has time', async ({page}) => {
+	await stopTimers(page);
+	// After the clock, which brings its own `performance`.
+	await page.addInitScript(() => {
+		window.pictureTime = 500;
+		const now = performance.now.bind(performance);
+		performance.now = () => now() + window.pictures * window.pictureTime;
+	});
+	await open(page, 12);
+	await page.clock.runFor(2000);
+	await expect(page.locator('body')).toHaveClass('still');
+	await page.evaluate(() => {
+		window.pictureTime = 0;
+	});
+	await page.clock.runFor(30_000);
+	await expect(page.locator('body')).not.toHaveClass(/still/);
+});
+
+test('the sky of the example follows the clock after the computer has slept', async ({page}) => {
+	await stopTimers(page);
+	await page.emulateMedia({reducedMotion: 'reduce'});
+	await open(page, 12);
+	await page.clock.runFor(10_000);
+	const before = await page.evaluate(() => window.pictures);
+	await page.clock.setSystemTime(3_600_000);
+	await page.clock.runFor(10_000);
+	expect(await page.evaluate(() => window.pictures)).toBeGreaterThan(before);
 });
 
 test('the goat of the example speaks only when asked', async ({page}) => {
@@ -63,4 +118,6 @@ test('the goat of the example keeps still when the system asks for less motion',
 	});
 	expect(moving).toBe(0);
 	await expect(page.locator('#zzz')).toHaveCSS('opacity', '1');
+	// Nor does it hop later for the click from before.
+	await expect(page.locator('body')).not.toHaveClass(/hop/);
 });

@@ -283,32 +283,49 @@
 		const paintSky = painter(document.querySelector('#sky'), text('#aurora'), () => Math.min(1, 640 / innerWidth), 1);
 
 		// Twelve pictures a second are enough for something this slow, and none while nobody can see it.
+		let isDrifting = false;
 		const drift = () => {
-			if (!still.matches) {
+			isDrifting = !still.matches;
+			if (isDrifting) {
 				paintSky();
+				setTimeout(() => requestAnimationFrame(drift), 1000 / 12);
 			}
-			setTimeout(() => requestAnimationFrame(drift), 1000 / 12);
+		};
+		// A computer that is only busy, as after the login, gets another chance, less and less often.
+		const measure = wait => {
+			if (paintSky.isSlowerThan(20)) {
+				setTimeout(measure, wait, Math.min(wait * 2, 3_600_000));
+				return;
+			}
+			drift();
+			still.addEventListener('change', () => {
+				if (!isDrifting) {
+					drift();
+				}
+			});
 		};
 
+		const time = document.querySelector('#time');
 		const tick = () => {
 			const now = new Date();
-			document.querySelector('#time').textContent = now.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
-			document.querySelector('#date').textContent = now.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'});
+			const text = now.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+			if (text !== time.textContent) {
+				time.textContent = text;
+				document.querySelector('#date').textContent = now.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'});
+				// The sky moves a little each minute, even where it cannot drift.
+				paintSky();
+			}
 		};
-		const everyMinute = () => {
+		const watchClock = () => {
 			tick();
-			paintSky();
-			setTimeout(everyMinute, 60_000 - Date.now() % 60_000);
+			// Not the whole minute: the timer stands still while the computer sleeps.
+			setTimeout(watchClock, Math.min(5000, 60_000 - Date.now() % 60_000));
 		};
 
 		paintLand();
-		everyMinute();
+		watchClock();
 		// Once the first pictures are done, or they would count too.
-		setTimeout(() => {
-			if (!paintSky.isSlowerThan(20)) {
-				drift();
-			}
-		}, 1000);
+		setTimeout(measure, 1000, 30_000);
 		addEventListener('resize', () => {
 			paintLand();
 			paintSky();
