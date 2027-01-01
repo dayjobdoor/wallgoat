@@ -1,6 +1,6 @@
 [package]
 name = "wallgoat"
-version = "0.1.0"
+version = "0.1.1"
 description = "Any website, local page, image or video as your desktop wallpaper, on macOS, Windows and Linux"
 license = "MIT"
 authors = ["dayjobdoor"]
