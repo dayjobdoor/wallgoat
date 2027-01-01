@@ -36,6 +36,7 @@
     "linux": {
       "deb": {
         "depends": [
+          "libc6 (>= 2.39)",
           "libgtk-layer-shell0"
         ]
       },

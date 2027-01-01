@@ -1,5 +1,6 @@
 name: Install
-# Each way to install that the README names, with the published files on a fresh computer.
+# The commands of the README, with the published files on a fresh computer. The dmg is the one that
+# Homebrew takes. After a release, each must bring the version of the tag.
 on:
   push:
     branches: [main]
@@ -9,6 +10,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
 jobs:
   curl:
     strategy:
@@ -27,6 +30,9 @@ jobs:
       - if: runner.os == 'macOS'
         run: |
           codesign --verify --deep --strict /Applications/Wallgoat.app
+          version=$(defaults read /Applications/Wallgoat.app/Contents/Info CFBundleShortVersionString)
+          echo "$version"
+          test "v$version" = "${TAG:-v$version}"
           # Without this mark, macOS starts it without a warning.
           if xattr -p com.apple.quarantine /Applications/Wallgoat.app; then exit 1; fi
           open /Applications/Wallgoat.app
@@ -36,7 +42,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           command -v wallgoat
-          dpkg -s wallgoat | grep '^Version'
+          version=$(dpkg-query -W -f '${Version}' wallgoat)
+          echo "$version"
+          test "v$version" = "${TAG:-v$version}"
 
   fedora:
     runs-on: ubuntu-24.04
@@ -47,7 +55,27 @@ jobs:
         with:
           persist-credentials: false
       - run: sh < install.sh
-      - run: rpm -q wallgoat && command -v wallgoat
+      - run: |
+          command -v wallgoat
+          version=$(rpm -q --qf '%{VERSION}' wallgoat)
+          echo "$version"
+          test "v$version" = "${TAG:-v$version}"
+
+  # Neither apt nor dnf, so it gets the AppImage.
+  arch:
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: sh < install.sh
+      # A container cannot mount it, but can unpack it.
+      - run: |
+          cd "$(mktemp -d)"
+          "$HOME/.local/bin/wallgoat" --appimage-extract >/dev/null
+          test -x squashfs-root/usr/bin/wallgoat
 
   brew:
     runs-on: macos-26
@@ -56,6 +84,9 @@ jobs:
       - run: brew install --cask dayjobdoor/tap/wallgoat
       - run: |
           codesign --verify --deep --strict /Applications/Wallgoat.app
+          version=$(defaults read /Applications/Wallgoat.app/Contents/Info CFBundleShortVersionString)
+          echo "$version"
+          test "v$version" = "${TAG:-v$version}"
           brew uninstall --cask --zap wallgoat
           test ! -e /Applications/Wallgoat.app
 
@@ -74,6 +105,9 @@ jobs:
           Start-Process $env:TEMP\wallgoat.exe /S -Wait
           $app = "$env:LOCALAPPDATA\Wallgoat\wallgoat.exe"
           if (-not (Test-Path $app)) { throw "not installed" }
+          $version = (Get-Item $app).VersionInfo.ProductVersion
+          echo $version
+          if ($env:TAG -and "v$version" -ne $env:TAG) { throw "not $env:TAG" }
           Start-Process $app
           Start-Sleep 15
           if (-not (Get-Process wallgoat -ErrorAction SilentlyContinue)) { throw "does not run" }

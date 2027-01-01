@@ -39,18 +39,35 @@ mac() {
 		"$target/Wallgoat.app/Contents/MacOS/wallgoat" quit || true
 		sleep 2
 	fi
+	# The old one goes only once the new one is there, for example on a full disk.
+	rm -rf "$target/Wallgoat.app.new"
+	mv "$folder/Wallgoat.app" "$target/Wallgoat.app.new"
 	rm -rf "$target/Wallgoat.app"
-	mv "$folder/Wallgoat.app" "$target/"
+	mv "$target/Wallgoat.app.new" "$target/Wallgoat.app"
 	echo "Installed $target/Wallgoat.app"
 	echo "Start it with: open '$target/Wallgoat.app'"
 }
 
 linux() {
+	case $(uname -r) in
+		*[Mm]icrosoft*) fail "this is Linux inside Windows. Install the Windows version: https://github.com/dayjobdoor/wallgoat#install" ;;
+	esac
+	# Of the system that builds the files, the oldest that can run them.
+	glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null || true)
+	glibc=${glibc#glibc }
+	major=${glibc%%.*}
+	minor=${glibc#*.}
+	if [ -z "$glibc" ] || [ "$major" -lt 2 ] || { [ "$major" = 2 ] && [ "${minor%%.*}" -lt 39 ]; }; then
+		fail "needs glibc 2.39 or newer, as in Ubuntu 24.04, Debian 13 and Fedora 40. This system has ${glibc:-none}"
+	fi
 	case $(uname -m) in
 		x86_64) arch=x64 ;;
 		aarch64) arch=arm64 ;;
 		*) fail "there is no file for $(uname -m)" ;;
 	esac
+	if { command -v apt-get || command -v dnf; } >/dev/null && [ "$(id -u)" != 0 ] && ! command -v sudo >/dev/null; then
+		fail "needs sudo to install a package. Run this as root, or take the AppImage: $files/wallgoat-linux-$arch.AppImage"
+	fi
 	if command -v apt-get >/dev/null; then
 		download "wallgoat-linux-$arch.deb"
 		# apt reads the file as a user of its own.
