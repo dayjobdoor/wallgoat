@@ -6,7 +6,6 @@ license = "MIT"
 authors = ["dayjobdoor"]
 repository = "https://github.com/dayjobdoor/wallgoat"
 edition = "2024"
-rust-version = "1.93"
 publish = false
 
 [build-dependencies]
