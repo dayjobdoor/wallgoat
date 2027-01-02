@@ -61,6 +61,8 @@ When the wallpaper cannot be shown, the tray menu says why, and Wallgoat tries a
 
 When Wallgoat does not start at login on macOS although you chose so, allow it in **System Settings › General › Login Items & Extensions**. Its own settings say when that is missing, and have a button that leads there.
 
+A page that hangs is opened again after a minute or two. In browsing mode that waits until you turn the mode off. When a page hangs before it has loaded, start Wallgoat again.
+
 **Report for a problem** in the tray menu, or `wallgoat diagnose`, writes `wallgoat-report.txt` to your downloads, or your home folder where there is none, and opens it. An older one stays, and the new one gets a number. It has the versions, the displays and the state of the wallpaper. It has no list of your sites and does not name your other apps, but the last problem can name a website or a file. Read it, then add it to an [issue](https://github.com/dayjobdoor/wallgoat/issues/new/choose).
 
 ## Platforms

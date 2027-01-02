@@ -34,6 +34,8 @@ The engine works out which windows the settings ask for, compares them with the 
 
 Two windows count as the same when the site, its display, the sound and the frame rate are equal. A setting that needs no new window must stay out of this comparison, because a new window loads the page again and loses its state.
 
+A page can hang for good inside the browser engine, which only notes that. So the engine asks each page every 20 seconds to run a script, and opens a new window after three questions without an answer. It does not ask covered pages and the one in browsing mode, and a page that never answered may still be loading.
+
 Failures of windows back off up to about five minutes, since each try can flash over the screen. A command from the user tries again at once.
 
 ## Settings

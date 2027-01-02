@@ -25,6 +25,17 @@ pub use system::prepare;
 // wallpaper off for the battery would then look like the charger coming back.
 pub use system::on_battery;
 
+/// Ends the process of a page that hangs. WebKit keeps it after the window is gone, and a script
+/// without an end would keep the processor busy.
+#[cfg(unix)]
+pub use system::end_page;
+
+/// WebView2 looks after its processes itself.
+#[cfg(windows)]
+pub fn end_page(_: &WebviewWindow) -> tauri::Result<()> {
+    Ok(())
+}
+
 /// Whether the user reads Japanese rather than English.
 pub use system::prefers_japanese;
 

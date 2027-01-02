@@ -1,5 +1,6 @@
+use objc2::{msg_send, runtime::NSObject, sel};
 use objc2_app_kit::NSWindow;
-use objc2_foundation::NSLocale;
+use objc2_foundation::{NSLocale, NSObjectProtocol};
 use std::process::Command;
 use tauri::WebviewWindow;
 
@@ -28,6 +29,18 @@ pub fn prefers_japanese() -> bool {
 
 pub fn on_battery() -> bool {
     IOPSGetTimeRemainingEstimate() != UNLIMITED
+}
+
+pub fn end_page(window: &WebviewWindow) -> tauri::Result<()> {
+    window.with_webview(|webview| {
+        // SAFETY: Tauri hands over its live WKWebView, on the main thread.
+        let view = unsafe { &*webview.inner().cast::<NSObject>() };
+        // Not in the public interface, so a later macOS may not have it.
+        if view.respondsToSelector(sel!(_killWebContentProcessAndResetState)) {
+            // SAFETY: the method exists, takes nothing and returns nothing.
+            let () = unsafe { msg_send![view, _killWebContentProcessAndResetState] };
+        }
+    })
 }
 
 pub fn set_opacity(window: &WebviewWindow, opacity: f64) -> tauri::Result<()> {

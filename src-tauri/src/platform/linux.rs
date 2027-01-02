@@ -5,6 +5,7 @@
 use gtk::{ApplicationWindow, cairo::Region, gdk::Monitor, glib::translate::ToGlibPtr, prelude::*};
 use std::{cell::Cell, env, ffi::c_int, fs, os::unix::process::CommandExt, process::Command};
 use tauri::{LogicalPosition, WebviewWindow};
+use webkit2gtk::WebViewExt;
 
 /// The gtk-layer-shell crate needs an older gtk than Tauri does, and only one may link GTK.
 mod ffi {
@@ -93,6 +94,10 @@ pub fn on_battery() -> bool {
         // The scope is `Device` for the battery of a mouse or a headset.
         is("type", "Battery") && is("status", "Discharging") && !is("scope", "Device")
     })
+}
+
+pub fn end_page(window: &WebviewWindow) -> tauri::Result<()> {
+    window.with_webview(|webview| webview.inner().terminate_web_process())
 }
 
 pub fn set_opacity(window: &WebviewWindow, opacity: f64) -> tauri::Result<()> {

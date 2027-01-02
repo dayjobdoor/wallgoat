@@ -29,6 +29,9 @@ use tauri_plugin_wallpaper::{AttachOptions, WallpaperExt};
 
 const TICK: Duration = Duration::from_secs(5);
 
+/// How often a page has to show that it still runs.
+const PULSE: Duration = Duration::from_secs(20);
+
 /// A page that opens links in a row faster than this did not wait for the user.
 const LINK_PAUSE: Duration = Duration::from_secs(5);
 
@@ -93,6 +96,8 @@ pub enum Cmd {
         label: String,
         at_once: bool,
     },
+    /// The page in this window still runs its scripts.
+    Alive(String),
     /// Nobody can see this window now, or somebody can again.
     Covered {
         label: String,
@@ -293,6 +298,29 @@ fn retry_delay(failures: u32) -> Duration {
 /// A window that stays this long works. The plugin may report a failure up to a minute late.
 const SETTLED: Duration = Duration::from_secs(120);
 
+/// Whether a page still runs. It counts questions and not the time, which also passes while the
+/// computer sleeps and no page can answer.
+#[derive(Default)]
+struct Pulse {
+    /// `None` until the first answer: before a page has loaded, wry drops the question.
+    unanswered: Option<u32>,
+}
+
+impl Pulse {
+    /// Call it for each question. `true` when the page is stuck, which a reload cannot help.
+    fn is_gone(&mut self) -> bool {
+        let Some(unanswered) = &mut self.unanswered else {
+            return false;
+        };
+        *unanswered += 1;
+        *unanswered > 3
+    }
+
+    fn answered(&mut self) {
+        self.unanswered = Some(0);
+    }
+}
+
 #[derive(Debug, PartialEq)]
 enum Load {
     Nothing,
@@ -439,6 +467,7 @@ struct Shown {
     /// old after a night too.
     loaded_at: SystemTime,
     covered: bool,
+    pulse: Pulse,
 }
 
 impl Shown {
@@ -497,6 +526,7 @@ pub struct Engine {
     switched_at: Instant,
     ticked_at: Instant,
     checked_at: Instant,
+    pulse_at: Instant,
     schedule: Schedule,
     failures: u32,
     /// One of the failures was a window, not just a site that is missing.
@@ -528,6 +558,7 @@ impl Engine {
             switched_at: Instant::now(),
             ticked_at: Instant::now(),
             checked_at: Instant::now(),
+            pulse_at: Instant::now(),
             schedule: Schedule::default(),
             failures: 0,
             window_failed: false,
@@ -594,6 +625,11 @@ impl Engine {
                 }
                 Ok(Cmd::Covered { label, covered }) => {
                     let _ = self.cover(&label, covered);
+                }
+                Ok(Cmd::Alive(label)) => {
+                    if let Some(i) = self.find(&label) {
+                        self.shown[i].pulse.answered();
+                    }
                 }
                 Ok(cmd) => {
                     let source = Source::of(&cmd);
@@ -737,9 +773,11 @@ impl Engine {
                 self.back_off();
                 return Err(error);
             }
-            Cmd::Quit | Cmd::Save { .. } | Cmd::Covered { .. } | Cmd::Follow { .. } => {
-                unreachable!("handled by run")
-            }
+            Cmd::Quit
+            | Cmd::Save { .. }
+            | Cmd::Covered { .. }
+            | Cmd::Alive(_)
+            | Cmd::Follow { .. } => unreachable!("handled by run"),
         }
         self.change(next, true)
     }
@@ -867,9 +905,44 @@ impl Engine {
         }
     }
 
+    /// Opens a new window for a page that hangs. The browser engine only notes that, and a reload
+    /// would have to run in the process that hangs.
+    fn replace_stuck(&mut self) {
+        if self.pulse_at.elapsed() < PULSE {
+            return;
+        }
+        self.pulse_at = Instant::now();
+        let mut stuck = Vec::new();
+        for shown in &mut self.shown {
+            // A covered page rests. While browsing, a page may wait for the user, and a new window
+            // would throw away what the user is doing.
+            if shown.covered || self.browsing.as_ref() == Some(&shown.view.display) {
+                shown.pulse = Pulse::default();
+                continue;
+            }
+            let label = shown.window.label().to_owned();
+            if shown.pulse.is_gone() {
+                stuck.push(label);
+                continue;
+            }
+            let app = self.app.clone();
+            let _ = shown.window.eval_with_callback("1", move |_| {
+                let _ = app.state::<Sender<Cmd>>().send(Cmd::Alive(label.clone()));
+            });
+        }
+        for label in stuck {
+            log(format_args!("{label} hangs, opening it again"));
+            if let Some(i) = self.find(&label) {
+                let _ = platform::end_page(&self.shown[i].window);
+            }
+            let _ = self.report(|e| e.handle(Cmd::Lost(label)));
+        }
+    }
+
     fn tick(&mut self) {
         self.follow_schedule();
         let _ = self.ask_covered();
+        self.replace_stuck();
         // Asking costs a visit to the main thread, and nobody else listens.
         if self.app.get_webview_window("settings").is_some() {
             let all = displays(&self.app).unwrap_or_default();
@@ -1041,6 +1114,7 @@ impl Engine {
             view,
             loaded_at: SystemTime::now(),
             covered: false,
+            pulse: Pulse::default(),
             url,
             server: Server::new(is_web),
         });
@@ -1530,6 +1604,18 @@ fn menu_text(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_page_that_stops_answering_is_stuck() {
+        let mut pulse = Pulse::default();
+        assert!((0..9).all(|_| !pulse.is_gone()), "it may still load");
+
+        pulse.answered();
+        assert!((0..3).all(|_| !pulse.is_gone()), "it may be busy");
+        pulse.answered();
+        assert!((0..3).all(|_| !pulse.is_gone()), "an answer starts over");
+        assert!(pulse.is_gone());
+    }
 
     #[test]
     fn a_name_with_an_ampersand_shows_in_the_menu() {
