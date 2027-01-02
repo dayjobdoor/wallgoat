@@ -27,7 +27,6 @@
     "publisher": "dayjobdoor",
     "homepage": "https://github.com/dayjobdoor/wallgoat",
     "license": "MIT",
-    "licenseFile": "../LICENSE",
     "shortDescription": "Any website, local page, image or video as your desktop wallpaper",
     "macOS": {
       "minimumSystemVersion": "13.3",
