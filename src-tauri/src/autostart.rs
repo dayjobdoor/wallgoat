@@ -14,6 +14,13 @@ pub fn is_enabled(app: &AppHandle) -> bool {
     }
 }
 
+/// Only macOS has a permission for it.
+pub fn is_blocked() -> bool {
+    false
+}
+
+pub fn open_system_settings() {}
+
 pub fn set(app: &AppHandle, enabled: bool) -> Result<(), String> {
     let launcher = app.autolaunch();
     let changed = if enabled {

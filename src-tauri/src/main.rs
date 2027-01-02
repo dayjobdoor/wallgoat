@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg_attr(target_os = "macos", path = "autostart_macos.rs")]
 mod autostart;
 mod config;
 mod engine;
@@ -36,11 +37,13 @@ fn log(problem: impl Display) {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct UiState {
     config: Config,
     fingerprint: String,
     displays: Vec<String>,
     autostart: bool,
+    autostart_blocked: bool,
 }
 
 #[tauri::command]
@@ -55,6 +58,7 @@ fn get_state(app: AppHandle, shared: State<Shared>) -> Result<UiState, String> {
             .map(|(display, _)| display.name)
             .collect(),
         autostart: autostart::is_enabled(&app),
+        autostart_blocked: autostart::is_blocked(),
     })
 }
 
@@ -104,6 +108,11 @@ fn check_new_sites(next: &Config, saved: &Config) -> Result<(), String> {
     let is_new = |url: &str| saved.sites.iter().all(|site| site.url != url);
     let mut new = next.sites.iter().filter(|site| is_new(&site.url));
     new.try_for_each(|site| Page::find(&site.url, true).map(|_| ()))
+}
+
+#[tauri::command]
+fn open_login_settings() {
+    autostart::open_system_settings();
 }
 
 /// Only once: closing the settings without saving is a no.
@@ -221,13 +230,15 @@ fn main() {
     let (sender, receiver) = channel::<Cmd>();
     let from_cli = sender.clone();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // Must be the first plugin: a second launch hands its arguments over here and exits.
         .plugin(tauri_plugin_single_instance::init(move |_, argv, cwd| {
             let args: Vec<&str> = argv.iter().skip(1).map(String::as_str).collect();
             let _ = from_cli.send(Cmd::parse(&args, Path::new(&cwd)).unwrap_or(Cmd::Settings));
-        }))
-        .plugin(tauri_plugin_autostart::init(Default::default(), None))
+        }));
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_autostart::init(Default::default(), None));
+    builder
         .plugin(tauri_plugin_wallpaper::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(on_restart)
@@ -239,12 +250,18 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_state,
             save_config,
+            open_login_settings,
             take_suggested,
             export_settings
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                if let Err(e) = autostart::migrate(app.handle()) {
+                    log(format_args!("cannot take over the start at login: {e}"));
+                }
+            }
 
             let path = config_path(app.handle())?;
             let is_first_start = !path.exists();

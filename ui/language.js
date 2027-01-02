@@ -15,6 +15,8 @@ const japanese = {
 	'Mute audio and video': '音を消す',
 	'Turn off while on battery': 'バッテリー使用中は壁紙を消す',
 	'Start at login': 'ログイン時に起動する',
+	'macOS does not allow Wallgoat to start at login.': 'macOS が Wallgoat のログイン時の起動を許可していません。',
+	'Open System Settings': 'システム設定を開く',
 	'Look for a new version once a day': '新しいバージョンを 1 日 1 回確認する',
 	'Next site every': '自動で切り替える間隔',
 	'minutes (0 = never)': '分（0 = しない）',

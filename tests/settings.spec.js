@@ -18,6 +18,7 @@ const open = async (page, config, {lang = 'en', suggested} = {}) => {
 			suggested,
 			saves: 0,
 			autostart: false,
+			autostartBlocked: false,
 			change(changes) {
 				Object.assign(app.config, changes);
 				return listeners['wallgoat-changed']();
@@ -40,7 +41,10 @@ const open = async (page, config, {lang = 'en', suggested} = {}) => {
 		};
 		const fingerprint = () => JSON.stringify({...app.config, current: 0});
 		const commands = {
-			get_state: () => structuredClone({config: app.config, fingerprint: fingerprint(), displays: ['Built-in'], autostart: app.autostart}),
+			get_state: () => structuredClone({config: app.config, fingerprint: fingerprint(), displays: ['Built-in'], autostart: app.autostart, autostartBlocked: app.autostartBlocked}),
+			open_login_settings() {
+				app.loginSettings = true;
+			},
 			// As in the app, the others hear of the change before the save returns.
 			async save_config({config, baseFingerprint, autostart}) {
 				app.saves++;
@@ -564,6 +568,24 @@ test('the footer never covers the focused field', async ({page, browserName}) =>
 	}
 
 	await expect(last).toBeFocused();
+});
+
+test('a start at login that the system blocks leads to its settings', async ({page}) => {
+	await open(page);
+	const button = page.getByRole('button', {name: 'Open System Settings'});
+	await expect(button).toBeHidden();
+	const comeBack = isBlocked => page.evaluate(isBlocked => {
+		Object.assign(app, {autostart: true, autostartBlocked: isBlocked});
+		window.dispatchEvent(new Event('focus'));
+	}, isBlocked);
+
+	await page.getByLabel('Title').fill('Mine');
+	await comeBack(true);
+	await button.click();
+	expect(await page.evaluate(() => app.loginSettings)).toBe(true);
+	await comeBack(false);
+	await expect(button).toBeHidden();
+	await expect(page.getByLabel('Title'), 'the edit stays').toHaveValue('Mine');
 });
 
 test('closing asks once before it drops edits', async ({page}) => {

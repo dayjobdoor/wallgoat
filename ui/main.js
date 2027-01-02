@@ -9,6 +9,7 @@ const sites = document.querySelector('#sites');
 const template = document.querySelector('#site');
 const status = document.querySelector('#status');
 const pins = document.querySelector('#pins');
+const loginBlocked = document.querySelector('#login-blocked');
 const numbers = ['switchMinutes', 'fps', 'opacity'];
 const toggles = ['enabled', 'mute', 'offOnBattery', 'checkUpdates', 'allDisplays', 'onlyFavorites'];
 let isDirty = false;
@@ -147,6 +148,7 @@ const currentField = card => card?.querySelector('[name=current]');
 // Never drops unsaved edits, or the place of the keyboard when only the site has changed.
 const refresh = async () => {
 	const state = await invoke('get_state');
+	loginBlocked.hidden = !state.autostartBlocked;
 	if (!isDirty && stateKey(state) !== filled) {
 		show(state);
 		return;
@@ -403,6 +405,13 @@ form.addEventListener('submit', async event => {
 
 // The tray and the command line change the config too.
 await listen('wallgoat-changed', async () => {
+	if (!isSaving) {
+		await refresh();
+	}
+});
+loginBlocked.querySelector('button').addEventListener('click', () => invoke('open_login_settings'));
+// The user may come back from the system settings, which tell nobody about a change.
+window.addEventListener('focus', async () => {
 	if (!isSaving) {
 		await refresh();
 	}

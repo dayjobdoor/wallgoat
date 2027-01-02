@@ -3,6 +3,7 @@ fn main() {
     let manifest = tauri_build::AppManifest::new().commands(&[
         "get_state",
         "save_config",
+        "open_login_settings",
         "take_suggested",
         "export_settings",
     ]);
