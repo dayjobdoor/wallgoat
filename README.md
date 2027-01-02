@@ -41,6 +41,8 @@ Or by hand: open [wallgoat-macos-universal.dmg](https://github.com/dayjobdoor/wa
 2. Open **System Settings › Privacy & Security** and scroll down.
 3. Next to Wallgoat, choose **Open Anyway** and confirm.
 
+macOS asks this again after every `brew upgrade` of Wallgoat. To avoid that, run `brew uninstall --cask wallgoat` and install with the first command above. Your settings stay.
+
 ### Windows
 
 Download [for x64](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-windows-x64.exe), which most computers have, or [for ARM](https://github.com/dayjobdoor/wallgoat/releases/latest/download/wallgoat-windows-arm64.exe), and open the file.
